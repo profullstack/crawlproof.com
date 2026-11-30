@@ -2,6 +2,7 @@ import { Footer } from "@profullstack/footer/react";
 
 const LINKS: Array<[string, string]> = [
   ["Pricing", "/pricing"],
+  ["Social scheduler", "/studio"],
   ["Blog", "/blog"],
   ["About", "/about"],
   ["Press", "/press"],

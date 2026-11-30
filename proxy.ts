@@ -43,6 +43,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(target, 308);
   }
 
+  // Myna Studio (app/studio, relayed to mynaposter.com) has its own sign-in
+  // cookie scoped to /studio; no Supabase session to refresh there.
+  if (request.nextUrl.pathname === "/studio" || request.nextUrl.pathname.startsWith("/studio/")) return NextResponse.next();
+
   // OpenAffiliate: a navigation that carries ?oa=<code> goes through the click
   // route, which records the click, sets the attribution cookie and comes back
   // to the same path without the parameter. Only a navigation: an image, a
