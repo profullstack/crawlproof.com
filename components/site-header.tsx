@@ -33,6 +33,7 @@ export async function SiteHeader() {
           </Link>
           <Link href="/products">Products</Link>
           <Link href="/monitor">Monitoring</Link>
+          <a href="/studio">Social</a>
           <Link href="/pricing">Pricing</Link>
           <Link href="/ads">Ads</Link>
           <Link href="/get-guide">Guide</Link>
