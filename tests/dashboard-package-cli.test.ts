@@ -83,6 +83,16 @@ describe("coinpayAuth", () => {
 });
 
 describe("renderStats", () => {
+  it("prints the x402 funnel only when there is one", () => {
+    const base = { project: { name: "rssamp.com" }, totals: { visitors: 1, pageviews: 1 } };
+    const zero = { offer: 0, attempt: 0, settled: 0, first_read: 0, unpaid_delivery: 0 };
+    expect(renderStats({ ...base, x402: zero }, { range: "1h", who: "all" })).not.toContain("x402");
+    const text = renderStats({ ...base, x402: { ...zero, offer: 4, settled: 1 } }, { range: "1h", who: "all" });
+    expect(text).toContain("x402 paid path");
+    expect(text).toMatch(/402 offers\s+4/);
+    expect(text).toMatch(/unpaid deliveries \(target 0\)\s+0/);
+  });
+
   it("prints totals and each populated section", () => {
     const text = renderStats(
       {

@@ -22,6 +22,7 @@ import type { TrackerRange } from "@/lib/tracker/ranges";
 import type { TrackerKind } from "@/lib/tracker/humans";
 import { fetchVisitorTotals } from "@/lib/tracker/visitors";
 import { rollupDays } from "@/lib/tracker/panels";
+import { X402_EVENTS, type X402Event } from "@/lib/tracker/botHits";
 
 type Sb = SupabaseClient;
 
@@ -157,7 +158,42 @@ export type StatsAnswer = {
    * when the caller already asked for everything, where the main series IS it.
    */
   mix?: { humans: number; bots: number; ai: number; events: number };
+  /**
+   * The x402 paid-path funnel a site's gateway reported through
+   * /api/tracker/v1/bot-hits: offers, payment attempts, settled payments,
+   * first reads with a fresh pass and unpaid deliveries of gated content.
+   * Day resolution (UTC), like the visitor rollup: a sub-day range reads
+   * today's. Null when the rollup could not be read; all zero on a site that
+   * sells nothing.
+   */
+  x402?: Record<X402Event, number> | null;
 };
+
+/** Sum the x402:* event rollup rows into one count per funnel step. */
+export function x402FromRows(rows: { event: string; count: number | string | null }[]): Record<X402Event, number> {
+  const out = Object.fromEntries(X402_EVENTS.map((e) => [e, 0])) as Record<X402Event, number>;
+  for (const r of rows) {
+    const step = r.event.startsWith("x402:") ? (r.event.slice(5) as X402Event) : null;
+    if (step && step in out) out[step] += count(r.count);
+  }
+  return out;
+}
+
+/** The funnel over the last `days` UTC days (0 = all history). */
+export async function fetchX402Funnel(sb: Sb, projectId: string, days: number): Promise<Record<X402Event, number> | null> {
+  let q = sb
+    .from("tracker_event_daily_stats")
+    .select("event, count")
+    .eq("project_id", projectId)
+    .in("event", X402_EVENTS.map((e) => `x402:${e}`));
+  if (days > 0) {
+    const since = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+    q = q.gte("day", since);
+  }
+  const { data, error } = await q.limit(10_000);
+  if (error) return null;
+  return x402FromRows((data ?? []) as { event: string; count: number | string | null }[]);
+}
 
 const asList = (payload: PanelPayload | undefined): ListItem[] => (Array.isArray(payload) ? payload : []);
 
@@ -240,7 +276,7 @@ export async function projectStats(
   detail = false,
 ): Promise<StatsAnswer> {
   const days = await resolveDays(sb, project.id, range);
-  const [panels, mixSeries, visitorTotals] = await Promise.all([
+  const [panels, mixSeries, visitorTotals, x402] = await Promise.all([
     fetchPanels(sb, project.id, STATS_PANELS, range, kind),
     // Only when the answer is filtered: at kind null the main series already is
     // the unfiltered one, and a second identical query would be a second query.
@@ -249,6 +285,8 @@ export async function projectStats(
       : Promise.resolve(undefined),
     // People. The rollup is day-resolution, so a sub-day range reads today's.
     fetchVisitorTotals(sb, [project.id], rollupDays(range, days), kind),
+    // The paid-path funnel. Same day resolution as the visitor rollup.
+    fetchX402Funnel(sb, project.id, rollupDays(range, days)).catch(() => null),
   ]);
 
   const answer: StatsAnswer = {
@@ -264,6 +302,7 @@ export async function projectStats(
     pages: asList(panels.pages),
     countries: asList(panels.countries),
     cities: asList(panels.cities),
+    x402,
   };
   if (!detail) return answer;
 

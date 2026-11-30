@@ -47,3 +47,32 @@ describe("siteHost", async () => {
     expect(siteHost("")).toBe(null);
   });
 });
+
+describe("x402 funnel buckets", async () => {
+  const { isX402Bucket, X402_EVENTS } = await import("@/lib/tracker/botHits");
+  const { x402FromRows } = await import("@/lib/tracker/apiStats");
+
+  it("accepts the five funnel events and nothing else under x402:", () => {
+    const r = parseBotHits({
+      site: "rssamp.com",
+      hits: X402_EVENTS.map((e) => ({ bucket: `x402:${e}`, path: "/api/dataset/x?y=1", count: 1 })),
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.hits.every((h) => h.path === "/api/dataset/x")).toBe(true);
+    expect(parseBotHits({ hits: [{ bucket: "x402:refund", path: "/", count: 1 }] }).ok).toBe(false);
+    expect(parseBotHits({ hits: [{ bucket: "x402:", path: "/", count: 1 }] }).ok).toBe(false);
+    expect(isX402Bucket("x402:settled")).toBe(true);
+    expect(isX402Bucket("bot:swarm")).toBe(false);
+  });
+
+  it("sums rollup rows per step, ignoring other events", () => {
+    expect(
+      x402FromRows([
+        { event: "x402:offer", count: 3 },
+        { event: "x402:offer", count: "2" },
+        { event: "x402:settled", count: 1 },
+        { event: "pageview", count: 99 },
+      ]),
+    ).toEqual({ offer: 5, attempt: 0, settled: 1, first_read: 0, unpaid_delivery: 0 });
+  });
+});

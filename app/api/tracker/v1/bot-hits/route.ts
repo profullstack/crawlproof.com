@@ -5,16 +5,18 @@
 // With a full-access bearer token, `site` is any of the owner's projects (id,
 // hostname or name). Without one it is like the beacon, which is anonymous
 // too: `site` must be a tracker-enabled project's id or hostname, and a call
-// carries at most ANON_MAX_TOTAL hits. Either way only `bot:` buckets are
+// carries at most ANON_MAX_TOTAL hits. Either way only `bot:` buckets and the
+// fixed `x402:` funnel events (lib/tracker/botHits.ts X402_EVENTS) are
 // accepted, so the worst a forged call can do is what a forged beacon with a
-// GPTBot user agent already does: add to a bot count. It cannot invent people.
+// GPTBot user agent already does: add to a bot count or an event count. It
+// cannot invent people: x402 events never reach tracker_daily_stats.
 
 import { NextResponse, type NextRequest } from "next/server";
 
 import { serviceClient } from "@/lib/supabase/service";
 import { authenticateBearer } from "@/lib/sp/apiAuth";
 import { resolveProject } from "@/lib/tracker/apiStats";
-import { ANON_MAX_TOTAL, parseBotHits, resolveTrackedSite } from "@/lib/tracker/botHits";
+import { ANON_MAX_TOTAL, isX402Bucket, parseBotHits, resolveTrackedSite } from "@/lib/tracker/botHits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,7 +51,11 @@ export async function POST(req: NextRequest) {
   const today = new Date().toISOString().slice(0, 10);
 
   const buckets = new Map<string, number>();
-  for (const h of parsed.hits) buckets.set(h.bucket, (buckets.get(h.bucket) ?? 0) + h.count);
+  for (const h of parsed.hits) {
+    // x402 funnel events are counted as events only (below), never as visits.
+    if (isX402Bucket(h.bucket)) continue;
+    buckets.set(h.bucket, (buckets.get(h.bucket) ?? 0) + h.count);
+  }
 
   for (const [bucket, count] of buckets) {
     const { data: existing } = await sb
@@ -71,8 +77,15 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const x402 = new Map<string, number>();
   for (const h of parsed.hits) {
-    const match = { project_id: site, day: today, event: "pageview", page_path: h.path, referrer_host: "", event_target: "", kind: "bot" };
+    // A bot hit is a bot pageview. An x402 event is an event named after its
+    // bucket with the path as its target, so it shows under Actions too.
+    const funnel = isX402Bucket(h.bucket);
+    if (funnel) x402.set(h.bucket, (x402.get(h.bucket) ?? 0) + h.count);
+    const match = funnel
+      ? { project_id: site, day: today, event: h.bucket, page_path: h.path, referrer_host: "", event_target: h.path, kind: "bot" }
+      : { project_id: site, day: today, event: "pageview", page_path: h.path, referrer_host: "", event_target: "", kind: "bot" };
     const { data: existing } = await sb.from("tracker_event_daily_stats").select("count").match(match).maybeSingle();
     if (existing) {
       await sb
@@ -84,6 +97,12 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const total = [...buckets.values()].reduce((a, b) => a + b, 0);
-  return NextResponse.json({ ok: true, site, recorded: total, buckets: Object.fromEntries(buckets) });
+  const total = [...buckets.values(), ...x402.values()].reduce((a, b) => a + b, 0);
+  return NextResponse.json({
+    ok: true,
+    site,
+    recorded: total,
+    buckets: Object.fromEntries(buckets),
+    events: Object.fromEntries(x402),
+  });
 }
