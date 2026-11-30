@@ -15,6 +15,8 @@ export type StatsAnswerish = {
   pages?: StatsItem[] | null;
   countries?: StatsItem[] | null;
   cities?: StatsItem[] | null;
+  /** The x402 paid-path funnel; see lib/tracker/apiStats.ts. */
+  x402?: Record<string, number> | null;
   declared?: {
     totals?: Record<string, DeclaredLine | undefined>;
     actors?: (DeclaredLine & { name?: string; email?: string; kind?: string })[];
@@ -56,6 +58,20 @@ export function renderStats(
   // operator, not an audience.
   section("Countries", list(answer.countries));
   section("Cities", list(answer.cities));
+
+  // The x402 paid path, only when the site's gateway reported any of it.
+  const funnel = answer.x402 ?? null;
+  if (funnel && Object.values(funnel).some((n) => Number(n) > 0)) {
+    out.push("", "x402 paid path (UTC days)");
+    const steps: [string, string][] = [
+      ["offer", "402 offers"],
+      ["attempt", "payment attempts"],
+      ["settled", "settled payments"],
+      ["first_read", "first reads with a pass"],
+      ["unpaid_delivery", "unpaid deliveries (target 0)"],
+    ];
+    for (const [key, label] of steps) out.push(`  ${label.padEnd(30)}  ${Number(funnel[key] ?? 0)}`);
+  }
 
   // Declared actors (opt-in). Printed only when someone declared, and kept
   // apart from the numbers above: it is what visitors said, not what we saw.

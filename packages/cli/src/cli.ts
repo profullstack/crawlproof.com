@@ -132,7 +132,9 @@ COMMANDS
       Who arrived and from where: sources, referrers and top pages. Defaults
       to the last day and humans only, because a launch is invisible inside a
       month of crawler traffic. With one project the site can be left out.
-      Lists declared actors seen on the site when there are any.
+      Lists declared actors seen on the site when there are any, and the
+      x402 paid-path funnel (offers, attempts, settled, first reads, unpaid
+      deliveries) when the site's gateway reports one.
 
 ${ACTORS_USAGE}
   ad <url> [--name=N] [--budget=CENTS] [--bid=CREDITS] [--draft] [--json]

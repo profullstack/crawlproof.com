@@ -4,6 +4,26 @@
 // as human. The gateway batches counts per bucket and path and posts them.
 
 export const BOT_HIT_BUCKET = /^bot:[a-z0-9_]{1,40}$/;
+
+/**
+ * The x402 paid-path funnel a gateway reports alongside its bot counts.
+ *
+ *   offer            a 402 with a payment offer went out
+ *   attempt          a request arrived carrying a payment proof
+ *   settled          a proof was verified and settled (a sale)
+ *   first_read       the first request a newly bought pass made that was served
+ *   unpaid_delivery  pass-gated content served 200 with no pass, session or key
+ *                    (a leak: the target is 0)
+ *
+ * These are not visits, so they never touch tracker_daily_stats (where any
+ * non-`bot:` bucket would count as a person). They land in
+ * tracker_event_daily_stats as events named after the bucket, kind 'bot'.
+ */
+export const X402_EVENTS = ["offer", "attempt", "settled", "first_read", "unpaid_delivery"] as const;
+export type X402Event = (typeof X402_EVENTS)[number];
+export const X402_BUCKET = new RegExp(`^x402:(${X402_EVENTS.join("|")})$`);
+
+export const isX402Bucket = (bucket: string): boolean => X402_BUCKET.test(bucket);
 export const MAX_PER_ROW = 1_000_000;
 export const MAX_ROWS = 200;
 /** The most hits one unauthenticated call may add: a minute of a big swarm. */
@@ -21,7 +41,9 @@ export function parseBotHits(body: unknown): { ok: true; site: string | null; hi
   for (const raw of b.hits) {
     const h = raw as { bucket?: unknown; path?: unknown; count?: unknown };
     const bucket = typeof h.bucket === "string" ? h.bucket : "";
-    if (!BOT_HIT_BUCKET.test(bucket)) return { ok: false, error: `Bucket must match ${BOT_HIT_BUCKET}: ${String(h.bucket)}` };
+    if (!BOT_HIT_BUCKET.test(bucket) && !X402_BUCKET.test(bucket)) {
+      return { ok: false, error: `Bucket must match ${BOT_HIT_BUCKET} or ${X402_BUCKET}: ${String(h.bucket)}` };
+    }
     const count = Number(h.count);
     if (!Number.isInteger(count) || count < 1 || count > MAX_PER_ROW) return { ok: false, error: `count must be an integer 1-${MAX_PER_ROW}.` };
     let path = typeof h.path === "string" && h.path.startsWith("/") ? h.path.split("?")[0]!.slice(0, 512) : "/";
