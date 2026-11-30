@@ -33,8 +33,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               src="/logo.svg"
               alt="CrawlProof"
               className="h-16 w-auto"
-              width={320}
+              width={181}
               height={64}
+              style={{ height: 64, width: "auto" }}
             />
           </Link>
           <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--color-muted)]">

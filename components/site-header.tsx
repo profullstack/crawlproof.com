@@ -12,7 +12,17 @@ export async function SiteHeader() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <Link href="/" className="flex shrink-0 items-center" aria-label="CrawlProof home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.svg" alt="CrawlProof" className="h-16 w-auto" />
+          {/* width/height + inline height keep the logo 64px tall before the
+              stylesheet lands; without them a slow CSS load paints the SVG at
+              full viewport width. */}
+          <img
+            src="/logo.svg"
+            alt="CrawlProof"
+            className="h-16 w-auto"
+            width={181}
+            height={64}
+            style={{ height: 64, width: "auto" }}
+          />
         </Link>
         <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--color-muted)]">
           <Link
