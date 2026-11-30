@@ -94,6 +94,11 @@ const nextConfig: NextConfig = {
       // marketing page (it redirects signed-in visitors on its own), and
       // /ads/house/* is artwork in public/ — redirects run before the
       // filesystem, so a blanket /ads/:path* would 404 every house creative.
+      // Traffic is bought and sold on the Exchange (as ad clicks, never raw
+      // visitors); the obvious URLs people guess all land there.
+      { source: "/traffic", destination: "/exchange#traffic", permanent: false },
+      { source: "/traffic-exchange", destination: "/exchange", permanent: false },
+      { source: "/marketplace", destination: "/exchange", permanent: false },
       {
         source: "/ads/:path((?!house/).*)",
         destination: "/dashboard/ads/:path",

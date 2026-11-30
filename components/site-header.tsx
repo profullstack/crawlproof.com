@@ -36,6 +36,7 @@ export async function SiteHeader() {
           <a href="/studio">Social</a>
           <Link href="/pricing">Pricing</Link>
           <Link href="/ads">Ads</Link>
+          <Link href="/exchange">Exchange</Link>
           <Link href="/get-guide">Guide</Link>
           <Link href="/recent">Recent</Link>
           <Link href="/about" className="hidden sm:inline">
