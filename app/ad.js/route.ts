@@ -71,6 +71,49 @@ ${VISITOR_SNIPPET}
         return 'auto';
       }
     }
+    // --- placeholder --------------------------------------------------------
+    // Between the tag running and the creative arriving the slot used to be an
+    // empty, zero-height box, so the page jumped when the ad landed, and on a
+    // slow host stylesheet whatever raw markup sat there read like an injected
+    // ad. Instead we paint a skeleton straight away: an inline SVG built here
+    // (no request, nothing to wait for), sized to the format so the space is
+    // reserved, faint enough to read as "loading" rather than as content.
+    function skeleton(w, h, dark) {
+      var ink = dark ? '#ffffff' : '#000000';
+      var r = function (x, y, rw, rh, op) {
+        return "<rect x='" + Math.round(x) + "' y='" + Math.round(y) + "' width='" + Math.max(0, Math.round(rw))
+          + "' height='" + Math.max(0, Math.round(rh)) + "' rx='3' fill='" + ink + "' fill-opacity='" + op + "'/>";
+      };
+      var b = r(0, 0, w, h, 0.04);
+      if (h >= 120) {
+        var ih = h * 0.55;
+        b += r(12, 12, w - 24, ih, 0.06) + r(12, ih + 26, (w - 24) * 0.72, 10, 0.07) + r(12, ih + 44, (w - 24) * 0.45, 10, 0.05);
+      } else if (h >= 50) {
+        var s = h - 16;
+        b += r(8, 8, s, s, 0.06) + r(s + 18, h / 2 - 12, (w - s - 26) * 0.7, 8, 0.07) + r(s + 18, h / 2 + 4, (w - s - 26) * 0.45, 8, 0.05);
+      } else {
+        b += r(8, h / 2 - 5, w * 0.5, 10, 0.07);
+      }
+      return "<svg xmlns='http://www.w3.org/2000/svg' width='" + w + "' height='" + h + "' viewBox='0 0 " + w + " " + h + "'>" + b + "</svg>";
+    }
+    function showPlaceholder(el, format, theme) {
+      // The publisher's own fallback markup is theirs to show; leave it alone.
+      if (el.children.length) return;
+      var dims = SIZES[format] || SIZES.banner_300x250;
+      var dark = theme === 'dark' || (theme !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+      var ph = document.createElement('div');
+      ph.setAttribute('data-cp-placeholder', '');
+      ph.setAttribute('aria-hidden', 'true');
+      var url = 'data:image/svg+xml,' + encodeURIComponent(skeleton(dims[0], dims[1], dark));
+      ph.style.cssText = 'display:block;max-width:100%;overflow:hidden;border-radius:4px;'
+        + 'width:' + (format === 'text_link' ? '100%' : dims[0] + 'px') + ';height:' + dims[1] + 'px;'
+        + 'background:url("' + url + '") left top no-repeat';
+      el.appendChild(ph);
+    }
+    function clearPlaceholder(el) {
+      var ph = el.querySelector('[data-cp-placeholder]');
+      if (ph && ph.parentNode === el) el.removeChild(ph);
+    }
     function fill(el) {
       if (el.getAttribute('data-cp-filled')) return;
       var slot = el.getAttribute('data-slot');
@@ -87,10 +130,11 @@ ${VISITOR_SNIPPET}
       var theme = detectTheme(el);
       if (theme === 'light' || theme === 'dark') q += '&theme=' + theme;
       el.setAttribute('data-cp-filled', '1');
+      showPlaceholder(el, format, theme);
       fetch(ORIGIN + '/api/ads/serve' + q, { mode: 'cors', credentials: 'omit', cache: 'no-store' })
         .then(function(r){ return r.json(); })
         .then(function(res){
-          if (!res || !res.ok || !res.html) { el.removeAttribute('data-cp-filled'); return; }
+          if (!res || !res.ok || !res.html) { clearPlaceholder(el); el.removeAttribute('data-cp-filled'); return; }
           // Serving may downgrade a format that could not fit the measured
           // width, so size from what came back rather than what we asked for.
           if (res.format && SIZES[res.format]) format = res.format;
@@ -148,7 +192,7 @@ ${VISITOR_SNIPPET}
           }
           el.appendChild(iframe);
         })
-        .catch(function(){ el.removeAttribute('data-cp-filled'); });
+        .catch(function(){ clearPlaceholder(el); el.removeAttribute('data-cp-filled'); });
     }
     function scan() {
       var nodes = document.querySelectorAll('[data-cp-ad]');
