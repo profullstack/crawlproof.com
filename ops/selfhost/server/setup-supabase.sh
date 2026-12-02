@@ -669,6 +669,15 @@ write_overlay() {
     echo "    # The db itself owns the public ${DB_PORT}; the pooler stays on loopback."
     echo "    ports: !override"
     echo "      - \"127.0.0.1:\${POOLER_PROXY_PORT_TRANSACTION}:6543\""
+    # PostgREST's image is built with -with-rtsopts "-N -I0 -qg": one GHC
+    # capability per host core and a parallel GC that wakes every one of them
+    # on each minor collection. On a 32-core shared box that burned 16-18
+    # cores at ~530 req/s. Eight capabilities and a 64 MB allocation area
+    # (far fewer minor GCs) measured ~400% CPU at ~817 req/s, no errors
+    # (2026-12-02). GHCRTS is read at startup and overrides the baked flags.
+    echo "  rest:"
+    echo "    environment:"
+    echo "      GHCRTS: \"-N8 -A64m\""
     echo "networks:"
     echo "  default:"
     echo "    ipam:"
