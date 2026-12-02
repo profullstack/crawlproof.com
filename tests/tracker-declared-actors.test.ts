@@ -267,8 +267,9 @@ describe("/api/track with a declared actor", () => {
     expect(visitor.p_kind).toBe("bot");
     const actor = calls.find(([n]) => n === "tracker_touch_actor")![1];
     expect(actor).toMatchObject({ p_actor: "a1", p_declared_kind: "agent", p_pageview: true, p_contradiction: false });
-    const bucketRow = db.calls.find((c) => c.table === "tracker_daily_stats" && c.op === "insert")!.payload as { bucket: string };
-    expect(bucketRow.bucket).toBe(DECLARED_AGENT_BUCKET);
+    const rollup = calls.find(([n]) => n === "tracker_bump_rollups")![1];
+    expect(rollup.p_bucket).toBe(DECLARED_AGENT_BUCKET);
+    expect(rollup.p_kind).toBe("bot");
     const raw = db.calls.find((c) => c.table === "tracker_events" && c.op === "insert")!.payload as { actor_id: string };
     expect(raw.actor_id).toBe("a1");
   });
@@ -277,8 +278,8 @@ describe("/api/track with a declared actor", () => {
     const calls = await beacon("human", "GPTBot/1.2 (+https://openai.com/gptbot)");
     const actor = calls.find(([n]) => n === "tracker_touch_actor")![1];
     expect(actor).toMatchObject({ p_declared_kind: "human", p_contradiction: true });
-    const bucketRow = db.calls.find((c) => c.table === "tracker_daily_stats" && c.op === "insert")!.payload as { bucket: string };
-    expect(bucketRow.bucket.startsWith("bot:")).toBe(true);
+    const rollup = calls.find(([n]) => n === "tracker_bump_rollups")![1] as { p_bucket: string };
+    expect(rollup.p_bucket.startsWith("bot:")).toBe(true);
   });
 
   it("leaves a consistent declared human counted as human", async () => {

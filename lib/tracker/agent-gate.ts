@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { TtlCache } from "@/lib/tracker/ingest-guard";
 
 /**
  * Ban, throttle and back off an agent by its User-Agent.
@@ -102,6 +103,52 @@ type RuleRow = {
   hourly_limit: number | null;
 };
 
+/*
+ * Per-process caches, both bounded.
+ *
+ * Rules change when an owner edits them, not per request, so a minute of
+ * staleness is fine and saves a read on every beacon.
+ *
+ * A refusal is remembered until the agent's block lifts (a ban for at most a
+ * rule-cache lifetime, so deleting the rule takes effect; a throttle for at
+ * most five minutes). While remembered the agent is refused with no database
+ * work at all. That is the point under a flood: on 2026-12-02 one headless
+ * browser sent ~150 beacons/s and every refusal still cost three reads. The
+ * trade-off is that refusals served from here do not bump total_requests.
+ */
+const RULES_TTL_MS = 60_000;
+const BLOCK_REMEMBER_MAX_MS = 5 * 60_000;
+const rulesCache = new TtlCache<RuleRow[]>(RULES_TTL_MS, 5_000);
+type Blocked = { until: number; action: "ban" | "throttle"; reason: string };
+const blockCache = new TtlCache<Blocked>(BLOCK_REMEMBER_MAX_MS, 20_000);
+
+const blockKeyOf = (projectId: string, agentKey: string) => `${projectId}|${agentKey}`;
+
+async function loadRules(sb: SupabaseClient, projectId: string): Promise<RuleRow[]> {
+  const cached = rulesCache.get(projectId);
+  if (cached) return cached;
+  const { data, error } = await sb
+    .from("tracker_agent_rules")
+    .select("pattern, match_type, action, hourly_limit")
+    .eq("project_id", projectId);
+  const rules = (data ?? []) as RuleRow[];
+  if (!error) rulesCache.set(projectId, rules);
+  return rules;
+}
+
+function remember(projectId: string, agentKey: string, blocked: Blocked, now: number): void {
+  blockCache.set(blockKeyOf(projectId, agentKey), {
+    ...blocked,
+    until: Math.min(blocked.until, now + BLOCK_REMEMBER_MAX_MS),
+  }, now);
+}
+
+/** Test seam, and what a rules edit can call to take effect at once. */
+export function clearAgentGateCaches(): void {
+  rulesCache.clear();
+  blockCache.clear();
+}
+
 /**
  * Decide what to do with this request.
  *
@@ -119,13 +166,26 @@ export async function gateAgent(
   const allow: AgentDecision = { action: "allow", agentKey, userAgent };
   if (!userAgent) return allow;
 
-  try {
-    const { data: rules } = await sb
-      .from("tracker_agent_rules")
-      .select("pattern, match_type, action, hourly_limit")
-      .eq("project_id", projectId);
+  const blocked = blockCache.get(blockKeyOf(projectId, agentKey));
+  if (blocked) {
+    const left = blocked.until - Date.now();
+    if (left > 0) {
+      return {
+        action: blocked.action,
+        agentKey,
+        userAgent,
+        retryAfterSeconds: Math.max(1, Math.round(left / 1000)),
+        notify: false,
+        reason: blocked.reason,
+      };
+    }
+    blockCache.delete(blockKeyOf(projectId, agentKey));
+  }
 
-    const matched = (rules ?? []).find((r: RuleRow) =>
+  try {
+    const rules = await loadRules(sb, projectId);
+
+    const matched = rules.find((r: RuleRow) =>
       ruleMatches(userAgent, r.pattern, r.match_type),
     ) as RuleRow | undefined;
 
@@ -154,13 +214,15 @@ export async function gateAgent(
         notified_at: notify ? new Date(now).toISOString() : (state?.notified_at ?? null),
         total_requests: Number(state?.total_requests ?? 0) + 1,
       });
+      const reason = "This user agent is not permitted on this property.";
+      remember(projectId, agentKey, { until: now + RULES_TTL_MS, action: "ban", reason }, now);
       return {
         action: "ban",
         agentKey,
         userAgent,
         retryAfterSeconds: Math.round(BACKOFF_MAX_MS / 1000),
         notify,
-        reason: "This user agent is not permitted on this property.",
+        reason,
       };
     }
 
@@ -175,13 +237,15 @@ export async function gateAgent(
           last_seen_at: new Date(now).toISOString(),
         });
       }
+      const reason = "Rate limit exceeded.";
+      remember(projectId, agentKey, { until: blockedUntil, action: "throttle", reason }, now);
       return {
         action: "throttle",
         agentKey,
         userAgent,
         retryAfterSeconds: Math.max(1, Math.round((blockedUntil - now) / 1000)),
         notify,
-        reason: "Rate limit exceeded.",
+        reason,
       };
     }
 
@@ -209,13 +273,15 @@ export async function gateAgent(
         total_requests: Number(state?.total_requests ?? 0) + 1,
       });
 
+      const reason = `Rate limit exceeded: more than ${limit} requests in an hour.`;
+      remember(projectId, agentKey, { until, action: "throttle", reason }, now);
       return {
         action: "throttle",
         agentKey,
         userAgent,
         retryAfterSeconds: Math.max(1, Math.round((until - now) / 1000)),
         notify,
-        reason: `Rate limit exceeded: more than ${limit} requests in an hour.`,
+        reason,
       };
     }
 
