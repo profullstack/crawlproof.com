@@ -93,7 +93,9 @@ describe("/api/track CORS", () => {
         "user-agent": "Mozilla/5.0 test",
       },
       body: JSON.stringify({
-        websiteId: "475e7e62-b048-44da-90b4-746d1ba512d2",
+        // A different site from the GET test above: the route caches the
+        // project lookup (misses included) for 30 s per site.
+        websiteId: "5b1f0c3e-8d2a-4c6b-9e7f-0a1b2c3d4e5f",
         domain: "sh1pt.com",
         href: "https://sh1pt.com/",
         referrer: null,
