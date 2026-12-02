@@ -21,6 +21,8 @@ import { gateAgent } from "@/lib/tracker/agent-gate";
 import { refuse } from "@/lib/tracker/agent-response";
 import { engagedFromBeacon } from "@/lib/tracker/engaged";
 import { actorTokenFrom, applyDeclaration, resolveActor, type ResolvedActor } from "@/lib/tracker/actors";
+import { bumpRollups } from "@/lib/tracker/rollups";
+import { TtlCache, acquireSlot, release, shouldRunEvery } from "@/lib/tracker/ingest-guard";
 
 export const runtime = "nodejs";
 
@@ -145,7 +147,48 @@ async function payloadFromBody(request: Request) {
   }
 }
 
+type ProjectRow = {
+  id: string;
+  owner_id: string | null;
+  organization_id: string | null;
+  url: string | null;
+  tracker_enabled: boolean | null;
+};
+
+const PROJECT_TTL_MS = 30_000;
+const projectCache = new TtlCache<ProjectRow | null>(PROJECT_TTL_MS, 5_000);
+const PRUNE_EVERY_MS = 5 * 60 * 1000;
+
+async function loadProject(sb: ReturnType<typeof serviceClient>, site: string) {
+  const cached = projectCache.get(site);
+  if (cached !== undefined) return cached;
+  const { data, error } = await sb
+    .from("projects")
+    .select("id, owner_id, organization_id, url, tracker_enabled")
+    .eq("id", site)
+    .maybeSingle();
+  // A failed read is not a verdict: don't cache it as "no such project".
+  if (!error) projectCache.set(site, (data as ProjectRow | null) ?? null);
+  return (data as ProjectRow | null) ?? null;
+}
+
+/*
+ * Every beacon holds a slot until its writes finish; past the cap the beacon
+ * is answered 204 at once and not counted (lib/tracker/ingest-guard.ts). This
+ * is what bounds the process's memory when the database falls behind: before
+ * it, a 150 req/s headless-browser flood left tens of thousands of abandoned
+ * requests running and OOM-killed the app every few minutes (2026-12-02).
+ */
 async function ingest(request: NextRequest, parseBody: boolean) {
+  if (!acquireSlot()) return ok(request);
+  try {
+    return await ingestOne(request, parseBody);
+  } finally {
+    release();
+  }
+}
+
+async function ingestOne(request: NextRequest, parseBody: boolean) {
   const parsed = parseBody
     ? await payloadFromBody(request)
     : payloadFromUrl(request);
@@ -177,12 +220,9 @@ async function ingest(request: NextRequest, parseBody: boolean) {
   const sb = serviceClient();
 
   // Confirm the project exists and has the tracker enabled. We avoid
-  // leaking which check failed; 204 either way.
-  const { data: project } = await sb
-    .from("projects")
-    .select("id, owner_id, organization_id, url, tracker_enabled")
-    .eq("id", site)
-    .maybeSingle();
+  // leaking which check failed; 204 either way. Cached briefly (misses too),
+  // since every beacon for a site asks the same question.
+  const project = await loadProject(sb, site);
   if (!project || !project.tracker_enabled) return ok(request);
 
   /*
@@ -262,211 +302,83 @@ async function ingest(request: NextRequest, parseBody: boolean) {
     }
   }
 
-  // UPSERT increment. Supabase JS doesn't expose a raw .increment() helper
-  // so we read + write under the unique key. The PK protects against
-  // dupes; a lost-update race here at worst undercounts by 1 per
-  // contention window, which is acceptable for analytics-grade data.
-  const { data: existing } = await sb
-    .from("tracker_daily_stats")
-    .select("count")
-    .eq("project_id", site)
-    .eq("day", today)
-    .eq("bucket", bucket)
-    .maybeSingle();
-
-  if (existing) {
-    await sb
-      .from("tracker_daily_stats")
-      .update({
-        count: (existing.count ?? 0) + 1,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("project_id", site)
-      .eq("day", today)
-      .eq("bucket", bucket);
-  } else {
-    await sb
-      .from("tracker_daily_stats")
-      .insert({ project_id: site, day: today, bucket, count: 1 });
-  }
-
-  const { data: eventExisting } = await sb
-    .from("tracker_event_daily_stats")
-    .select("count")
-    .eq("project_id", site)
-    .eq("day", today)
-    .eq("event", event)
-    .eq("page_path", pagePath)
-    .eq("referrer_host", referrerHost)
-    .eq("event_target", eventTarget)
-    .eq("kind", kind)
-    .maybeSingle();
-
-  if (eventExisting) {
-    await sb
-      .from("tracker_event_daily_stats")
-      .update({
-        count: (eventExisting.count ?? 0) + 1,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("project_id", site)
-      .eq("day", today)
-      .eq("event", event)
-      .eq("page_path", pagePath)
-      .eq("referrer_host", referrerHost)
-      .eq("event_target", eventTarget)
-      .eq("kind", kind);
-  } else {
-    await sb.from("tracker_event_daily_stats").insert({
-      project_id: site,
-      day: today,
-      event,
-      page_path: pagePath,
-      referrer_host: referrerHost,
-      event_target: eventTarget,
-      kind,
-      count: 1,
-    });
-  }
+  // Every daily counter in one round trip (lib/tracker/rollups.ts). It used to
+  // be a select plus an update or insert per table, eight calls per beacon.
+  const device = parseDevice(userAgent);
+  const geo = await lookupGeo(clientIpFromHeaders(request.headers));
+  await bumpRollups(sb, {
+    project: site,
+    day: today,
+    bucket,
+    kind,
+    event,
+    pagePath,
+    referrerHost,
+    eventTarget,
+    device: device.deviceType || device.browser || device.os ? device : null,
+    geo,
+  });
 
   // Exit-page rollup: move this session's exit marker to the current pageview.
-  // Best-effort — analytics writes must never break the beacon response.
+  // Best-effort — analytics writes must never break the beacon response. The
+  // stale-session prune is housekeeping, so once per project every few minutes
+  // rather than a DELETE on every pageview.
   if (event === "pageview" && parsed.data.sessionId) {
     try {
       await updateExitRollup(sb, site, parsed.data.sessionId, pagePath, today, kind);
-      await pruneExitSessions(sb, site);
+      if (shouldRunEvery(`exit:${site}`, PRUNE_EVERY_MS)) await pruneExitSessions(sb, site);
     } catch {
       // Silent — never affect the 204.
     }
   }
 
-  // Device / browser / OS rollup, derived from the request User-Agent. Like
-  // the geo rollup we store only aggregate counts, never the raw UA string.
-  const device = parseDevice(userAgent);
-  if (device.deviceType || device.browser || device.os) {
-    const { data: deviceExisting } = await sb
-      .from("tracker_device_daily_stats")
-      .select("count")
-      .eq("project_id", site)
-      .eq("day", today)
-      .eq("device_type", device.deviceType)
-      .eq("browser", device.browser)
-      .eq("os", device.os)
-      .eq("kind", kind)
-      .maybeSingle();
-
-    if (deviceExisting) {
-      await sb
-        .from("tracker_device_daily_stats")
-        .update({
-          count: (deviceExisting.count ?? 0) + 1,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("project_id", site)
-        .eq("day", today)
-        .eq("device_type", device.deviceType)
-        .eq("browser", device.browser)
-        .eq("os", device.os)
-        .eq("kind", kind);
-    } else {
-      await sb.from("tracker_device_daily_stats").insert({
-        project_id: site,
-        day: today,
-        device_type: device.deviceType,
-        browser: device.browser,
-        os: device.os,
-        kind,
-        count: 1,
-      });
-    }
-  }
-
-  const geo = await lookupGeo(clientIpFromHeaders(request.headers));
-
   // Write a raw event row for the real-time "active in last 30 min" view.
-  // Fire-and-forget — never delays the 204 response. Also prunes rows
-  // older than 24h on the same project (cheap indexed DELETE).
-  void (async () => {
-    try {
-      await sb.from("tracker_events").insert({
-        project_id: site,
-        event,
-        page_path: pagePath,
-        referrer_host: referrerHost,
-        event_target: eventTarget,
-        bucket,
-        country_code: geo?.countryCode ?? "",
-        country_name: geo?.countryName ?? "",
-        city: geo?.city ?? "",
-        lat: geo?.lat ?? null,
-        lng: geo?.lng ?? null,
-        visitor_id: parsed.data.visitorId ?? "",
-        session_id: parsed.data.sessionId ?? "",
-        // Retained now, truncated by the gate. Without it a dashboard can say a
-        // bot came and never which one, which is the question every customer
-        // actually asks.
-        user_agent: gate.userAgent,
-        // Only when declared, so an undeclared beacon never names a column
-        // the database may not have yet (deploys run ahead of migrations).
-        ...(actor ? { actor_id: actor.actorId } : {}),
-      });
-      // Prune stale rows (best-effort; skip on error).
-      await sb
-        .from("tracker_events")
-        .delete()
-        .eq("project_id", site)
-        .lt("occurred_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
-    } catch {
-      // Silent — analytics writes must never break the beacon response.
-    }
-  })();
-
-  if (geo) {
-    const { data: geoExisting } = await sb
-      .from("tracker_geo_daily_stats")
-      .select("count")
-      .eq("project_id", site)
-      .eq("day", today)
-      .eq("country_code", geo.countryCode)
-      .eq("region_code", geo.regionCode)
-      .eq("city", geo.city)
-      .eq("timezone", geo.timezone)
-      .eq("kind", kind)
-      .maybeSingle();
-
-    if (geoExisting) {
-      await sb
-        .from("tracker_geo_daily_stats")
-        .update({
-          country_name: geo.countryName,
-          region_name: geo.regionName,
-          count: (geoExisting.count ?? 0) + 1,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("project_id", site)
-        .eq("day", today)
-        .eq("country_code", geo.countryCode)
-        .eq("region_code", geo.regionCode)
-        .eq("city", geo.city)
-        .eq("timezone", geo.timezone)
-        .eq("kind", kind);
-    } else {
-      await sb.from("tracker_geo_daily_stats").insert({
-        project_id: site,
-        day: today,
-        country_code: geo.countryCode,
-        country_name: geo.countryName,
-        region_code: geo.regionCode,
-        region_name: geo.regionName,
-        city: geo.city,
-        timezone: geo.timezone,
-        kind,
-        count: 1,
-      });
-    }
+  // Fire-and-forget — never delays the 204 response — but it holds a slot like
+  // any beacon, so background writes cannot pile up without bound either. The
+  // 24 h prune runs once per project every few minutes, not on every hit.
+  if (acquireSlot()) {
+    void (async () => {
+      try {
+        await sb.from("tracker_events").insert({
+          project_id: site,
+          event,
+          page_path: pagePath,
+          referrer_host: referrerHost,
+          event_target: eventTarget,
+          bucket,
+          country_code: geo?.countryCode ?? "",
+          country_name: geo?.countryName ?? "",
+          city: geo?.city ?? "",
+          lat: geo?.lat ?? null,
+          lng: geo?.lng ?? null,
+          visitor_id: parsed.data.visitorId ?? "",
+          session_id: parsed.data.sessionId ?? "",
+          // Retained now, truncated by the gate. Without it a dashboard can say a
+          // bot came and never which one, which is the question every customer
+          // actually asks.
+          user_agent: gate.userAgent,
+          // Only when declared, so an undeclared beacon never names a column
+          // the database may not have yet (deploys run ahead of migrations).
+          ...(actor ? { actor_id: actor.actorId } : {}),
+        });
+        if (shouldRunEvery(`events:${site}`, PRUNE_EVERY_MS)) {
+          await sb
+            .from("tracker_events")
+            .delete()
+            .eq("project_id", site)
+            .lt("occurred_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+        }
+      } catch {
+        // Silent — analytics writes must never break the beacon response.
+      } finally {
+        release();
+      }
+    })();
   }
 
-  if (bucket.startsWith("bot:")) {
+  // Bounded like the raw event write: under a bot flood this is one insert per
+  // hit, and an unbounded pile of them is the same OOM by another route.
+  if (bucket.startsWith("bot:") && acquireSlot()) {
     void enqueuePostHogEvent({
       event: isAi ? "ai_bot_detected" : "crawler_detected",
       distinctId: project.organization_id
@@ -489,9 +401,11 @@ async function ingest(request: NextRequest, parseBody: boolean) {
         action: "observe",
         source_event: event,
       },
-    }).catch(() => {
-      // PostHog delivery is best-effort and must never affect beacons.
-    });
+    })
+      .catch(() => {
+        // PostHog delivery is best-effort and must never affect beacons.
+      })
+      .finally(release);
   }
 
   return ok(request);
