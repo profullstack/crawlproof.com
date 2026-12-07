@@ -116,6 +116,9 @@ export const env = {
   fuguApiKey: process.env.FUGU_API_KEY ?? "",
   fuguBaseUrl: process.env.FUGU_BASE_URL ?? "https://api.sakana.ai/v1",
   fuguModel: process.env.FUGU_MODEL ?? "fugu",
+  // Ahrefs — free public Domain Rating endpoint for /rating. The key is free
+  // to mint; without it the tracker shows CrawlProof's open rating only.
+  ahrefsApiKey: process.env.AHREFS_API_KEY ?? "",
   // DataForSEO — keyword research for Autoblog. Basic-auth credentials.
   dataforseoLogin: process.env.DATAFORSEO_LOGIN ?? "",
   dataforseoPassword: process.env.DATAFORSEO_PASSWORD ?? "",

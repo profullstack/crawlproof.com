@@ -25,6 +25,7 @@ import { registerCreditTools } from "@/lib/mcp/credits";
 import { registerWebhookTools } from "@/lib/mcp/webhooks";
 import { registerTrendTools } from "@/lib/mcp/trends";
 import { registerIntentTools } from "@/lib/mcp/intent";
+import { registerRatingTools } from "@/lib/mcp/rating";
 import { withToolHints } from "@/lib/mcp/annotations";
 
 export const runtime = "nodejs";
@@ -45,6 +46,7 @@ const handler = createMcpHandler(
     registerWebhookTools(server);
     registerTrendTools(server);
     registerIntentTools(server);
+    registerRatingTools(server);
     addListCacheFields(server);
   },
   {},

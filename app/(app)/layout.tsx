@@ -49,6 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Link href="/dashboard/projects/new">New</Link>
             <Link href="/dashboard/ads">Ads</Link>
             <Link href="/dashboard/intent">Buyer intent</Link>
+            <Link href="/dashboard/rating">Domain rating</Link>
             <Link href="/dashboard/promote">Promote</Link>
             <Link href="/dashboard/affiliate">Affiliate</Link>
             <Link href="/dashboard/invites">Invites</Link>
