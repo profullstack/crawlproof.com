@@ -25,6 +25,15 @@ export async function withOwner(
   }
 }
 
+/** A path segment, decoded once. A malformed escape is passed through and fails validation as a 400, not a 500. */
+export function segment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export async function readJson(req: NextRequest): Promise<Record<string, unknown>> {
   return ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
 }

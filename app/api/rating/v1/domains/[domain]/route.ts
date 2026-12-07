@@ -4,7 +4,7 @@
 
 import type { NextRequest } from "next/server";
 import { getTrack, removeTrack, updateTrack, type TrackPatch } from "@/lib/rating/store";
-import { readJson, withOwner } from "@/lib/rating/http";
+import { readJson, segment, withOwner } from "@/lib/rating/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,21 +13,21 @@ type Ctx = { params: Promise<{ domain: string }> };
 
 export async function GET(req: NextRequest, ctx: Ctx) {
   const { domain } = await ctx.params;
-  return withOwner(req, async (owner) => ({ domain: await getTrack(owner, decodeURIComponent(domain)) }));
+  return withOwner(req, async (owner) => ({ domain: await getTrack(owner, segment(domain)) }));
 }
 
 export async function PATCH(req: NextRequest, ctx: Ctx) {
   const { domain } = await ctx.params;
   return withOwner(req, async (owner) => ({
     ok: true,
-    domain: await updateTrack(owner, decodeURIComponent(domain), (await readJson(req)) as TrackPatch),
+    domain: await updateTrack(owner, segment(domain), (await readJson(req)) as TrackPatch),
   }));
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
   const { domain } = await ctx.params;
   return withOwner(req, async (owner) => {
-    await removeTrack(owner, decodeURIComponent(domain));
+    await removeTrack(owner, segment(domain));
     return { ok: true };
   });
 }

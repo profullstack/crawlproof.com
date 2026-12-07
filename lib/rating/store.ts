@@ -204,17 +204,31 @@ export async function checkDomain(input: unknown, who: { ownerId?: string | null
 async function historyFor(domains: string[], days: number): Promise<Map<string, Snapshot[]>> {
   const out = new Map<string, Snapshot[]>();
   if (!domains.length) return out;
-  const { data } = await serviceClient()
-    .from("rating_snapshots")
-    .select(SNAPSHOT_COLUMNS)
-    .in("domain", domains)
-    .gte("day", daysAgo(days))
-    .order("day", { ascending: true })
-    .limit(50_000);
-  for (const s of (data ?? []) as Array<Snapshot & { domain: string }>) {
-    const list = out.get(s.domain) ?? [];
-    list.push(s);
-    out.set(s.domain, list);
+  const svc = serviceClient();
+  const since = daysAgo(days);
+  // PostgREST answers at most 1,000 rows a request and says nothing when it
+  // truncates, which would silently drop the newest days. Page until short.
+  const PAGE = 1000;
+  for (let i = 0; i < domains.length; i += 50) {
+    const chunk = domains.slice(i, i + 50);
+    for (let from = 0; from < 200_000; from += PAGE) {
+      const { data, error } = await svc
+        .from("rating_snapshots")
+        .select(SNAPSHOT_COLUMNS)
+        .in("domain", chunk)
+        .gte("day", since)
+        .order("domain", { ascending: true })
+        .order("day", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw new RatingError(error.message, 500);
+      const rows = (data ?? []) as Array<Snapshot & { domain: string }>;
+      for (const s of rows) {
+        const list = out.get(s.domain) ?? [];
+        list.push(s);
+        out.set(s.domain, list);
+      }
+      if (rows.length < PAGE) break;
+    }
   }
   return out;
 }
