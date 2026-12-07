@@ -17,6 +17,7 @@ const body = `# CrawlProof
 - ${env.siteUrl}/ — homepage with free audit input
 - ${env.siteUrl}/pricing — pricing
 - ${env.siteUrl}/monitor — weekly AI-visibility monitoring
+- ${env.siteUrl}/rating — domain rating tracker: free instant check (GET /api/rating/v1/check?domain=example.com), daily tracking with change alerts, 6 domains free then 1 credit per domain per 30 days
 - ${env.siteUrl}/rankings/yc-fall-2026-ai-visibility — YC Fall 2026 AI-visibility ranking
 - ${env.siteUrl}/about — about
 - ${env.siteUrl}/blog — blog / AEO notes

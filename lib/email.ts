@@ -653,6 +653,84 @@ export async function sendIntentDigestEmail(input: {
   return { sent: true };
 }
 
+export type RatingEmailRow = {
+  domain: string;
+  /** "DR" or "Open rating". */
+  label: string;
+  value: number | null;
+  /** Change alert: the value before the move. */
+  from?: number | null;
+  /** Weekly recap: 7-day change, pre-formatted ("+2", "0", ""). */
+  change?: string;
+  trancoRank?: number | null;
+  /** Extra line under the row: milestone, goal reached, goal progress. */
+  note?: string;
+};
+
+/**
+ * One email for the Domain Rating tracker, used for both a change alert and
+ * the weekly recap. `ahrefs` adds the attribution Ahrefs' licence requires
+ * next to any Domain Rating value we show.
+ */
+export async function sendRatingEmail(input: {
+  to: string;
+  kind: "change" | "recap";
+  rows: RatingEmailRow[];
+  notices?: string[];
+  dashboardUrl: string;
+  ahrefs: boolean;
+}): Promise<{ sent: boolean; error?: string }> {
+  const c = client();
+  if (!c) return { sent: false, error: "RESEND_API_KEY not set" };
+  const promo = await receiptPromo(input.to);
+  const first = input.rows[0];
+  const subject =
+    input.kind === "recap"
+      ? `Your weekly domain rating recap: ${input.rows.length} domain${input.rows.length === 1 ? "" : "s"}`
+      : first && input.rows.length === 1
+        ? `${first.domain}: ${first.label} ${first.from ?? "?"} → ${first.value ?? "?"}`
+        : input.rows.length
+          ? `${input.rows.length} of your domains changed rating`
+          : "Domain rating tracking update";
+  const rows = input.rows
+    .slice(0, 60)
+    .map((r) => {
+      const up = input.kind === "change" ? (r.value ?? 0) >= (r.from ?? 0) : !(r.change ?? "").startsWith("-");
+      const right =
+        input.kind === "change"
+          ? `${r.from ?? "?"} → <strong style="color:${up ? "#6ee7b7" : "#fca5a5"};">${r.value ?? "?"}</strong>`
+          : `<strong style="color:#e7e9ee;">${r.value ?? "n/a"}</strong>${r.change ? ` <span style="color:${up ? "#6ee7b7" : "#fca5a5"};">(${escapeHtml(r.change)})</span>` : ""}`;
+      return `<tr><td style="padding:10px 32px;border-top:1px solid #1f2630;">
+  <div style="font-weight:600;color:#e7e9ee;">${escapeHtml(r.domain)}</div>
+  <div style="font-size:14px;color:#9aa3b2;margin-top:2px;">${escapeHtml(r.label)} ${right}${r.trancoRank ? ` · Tranco rank #${r.trancoRank.toLocaleString("en-US")}` : ""}</div>
+  ${r.note ? `<div style="font-size:13px;color:#6ee7b7;margin-top:4px;">${escapeHtml(r.note)}</div>` : ""}
+</td></tr>`;
+    })
+    .join("");
+  const notices = (input.notices ?? [])
+    .map((n) => `<tr><td style="padding:10px 32px;border-top:1px solid #1f2630;font-size:14px;color:#fcd34d;">${escapeHtml(n)}</td></tr>`)
+    .join("");
+  const title = input.kind === "recap" ? "Your week in domain rating" : "Your domain rating moved";
+  const res = await c.send({
+    from: env.resendFrom,
+    to: input.to,
+    subject,
+    html: emailShell({
+      title,
+      innerHtml: `<tr><td style="padding:20px 32px 8px;"><h1 style="margin:0;font-size:20px;">${title}</h1>
+<p><a href="${escapeHtml(input.dashboardUrl)}" style="color:#6ee7b7;">Open the chart for each domain</a></p></td></tr>${rows}${notices}
+${input.ahrefs ? `<tr><td style="padding:12px 32px;font-size:12px;color:#64748b;"><a href="https://ahrefs.com/" style="color:#64748b;">Domain Rating by Ahrefs</a></td></tr>` : ""}
+<tr><td style="padding:16px 32px;">${promo.html}</td></tr>`,
+      footerNote:
+        input.kind === "recap"
+          ? "You get this once a week because you track domains on CrawlProof. Turn the recap off under Domain rating."
+          : "You get this because change alerts are on for these domains. Turn them off per domain under Domain rating.",
+    }),
+  });
+  if (!res.sent) return { sent: false, error: res.error };
+  return { sent: true };
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")

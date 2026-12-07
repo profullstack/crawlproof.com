@@ -10,6 +10,7 @@ import { MONITOR_PLANS, priceLabel } from "@/lib/monitoring";
 import { TRIAL_CREDITS, TRIAL_DAYS } from "@/lib/trial";
 import { INTENT_SWEEP_CREDITS, REPLY_DRAFT_CREDITS, TIER_HINTS, TIER_LABELS } from "@/lib/intent/tiers";
 import { INTENT_SOURCES } from "@/lib/outreach/intentSources";
+import { RATING_ADVANCED_CREDITS, RATING_FREE_DOMAINS, RATING_PERIOD_DAYS } from "@/lib/rating/core";
 
 export const metadata = {
   title: "Products",
@@ -67,6 +68,25 @@ const PRODUCTS: Product[] = [
     href: "/signup?redirect=/dashboard/intent",
     cta: "Find my first leads",
     more: { href: "#buyer-intent-how", label: "How it works" },
+  },
+  {
+    id: "domain-rating",
+    name: "Domain rating tracker",
+    isNew: true,
+    pricing: "credits",
+    price: `${RATING_FREE_DOMAINS} domains free · then ${credits(RATING_ADVANCED_CREDITS)} per domain per ${RATING_PERIOD_DAYS} days`,
+    headline: "Watch your domain rating move, every day",
+    body: "Check any domain free, then track every site you run in one dashboard. One reading a day, an email when the rating changes, a goal line on the chart and a weekly recap. Pay as you go, no subscription.",
+    bullets: [
+      "Rating, 7-day and 30-day change and Tranco traffic rank for every domain, side by side",
+      "Change alerts by email, milestones and a weekly recap",
+      "Advanced domains show the Wikipedia, Hacker News and GitHub pages that link to them",
+      "Public growth leaderboard and directory with a do-follow link to listed domains",
+      "Free instant check with no account, plus REST API, CLI and MCP",
+    ],
+    href: "/rating",
+    cta: "Check a domain",
+    more: { href: "/rating#how", label: "How the rating is worked out" },
   },
   {
     id: "audit",

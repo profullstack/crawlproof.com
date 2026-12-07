@@ -1018,6 +1018,12 @@ ${ACTORS_USAGE}
       A component with no data is dropped, not counted as zero; ~ marks a
       sample under 25 human visits.
 
+  rating [check|list|add|show|set|update|remove|leaderboard] [--json]
+      Domain rating tracker: 'check <domain>' reads any domain now; 'add'
+      tracks it daily with change alerts (6 domains free, then 1 credit per
+      domain per 30 days). 'set <domain> --goal 40 --listed on' sets a goal
+      and the public leaderboard listing. Needs an API token.
+
   intent [watches|create|run|leads|reply|status] [--json]
       Buyer intent: people asking for what you sell on Reddit, HN, Stack
       Exchange, X, LinkedIn and review sites, ranked hot / worth engaging /
@@ -1106,6 +1112,13 @@ async function main() {
           write: (line: string) => process.stdout.write(`${line}\n`),
           error: (line: string) => console.error(line),
         });
+      case "rating": {
+        const { runRating } = await import("../lib/rating/cli");
+        return await runRating(args.positional, args.flags as Record<string, string | boolean>, (method, path, body) => apiCall(args, method, path, body), {
+          write: (line: string) => process.stdout.write(`${line}\n`),
+          error: (line: string) => console.error(line),
+        });
+      }
       case "intent": {
         const { runIntent } = await import("../lib/intent/cli");
         return await runIntent(
