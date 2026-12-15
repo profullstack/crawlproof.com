@@ -21,6 +21,7 @@ import { InstallSnippet } from "./install-snippet";
 import { TrackerToggle } from "./tracker-toggle";
 import { CareersToggle } from "./careers-toggle";
 import { WebmcpToggle } from "./webmcp-toggle";
+import { ChatSettings } from "./chat-settings";
 import { AutoInstall } from "./auto-install";
 import { LiveVisitors } from "./live-visitors";
 import { StatsSubnav } from "./stats-subnav";
@@ -127,6 +128,23 @@ export default async function ProjectStatsPage({
     .careers_enabled;
   const webmcpEnabled = !!(project as { webmcp_enabled?: boolean })
     .webmcp_enabled;
+  const chatRow = project as {
+    chat_enabled?: boolean;
+    chat_config?: Record<string, unknown> | null;
+    chat_about?: string | null;
+    chat_human_phone?: string | null;
+  };
+  const chatCfg = chatRow.chat_config ?? {};
+  const chatStr = (k: string) => (typeof chatCfg[k] === "string" ? (chatCfg[k] as string) : "");
+  const chatInitial = {
+    enabled: !!chatRow.chat_enabled,
+    title: chatStr("title"),
+    greeting: chatStr("greeting"),
+    about: chatRow.chat_about ?? "",
+    humanPhone: chatRow.chat_human_phone ?? "",
+    accent: chatStr("accent"),
+    position: (chatCfg.position === "left" ? "left" : "right") as "left" | "right",
+  };
 
   // GitHub auto-install: best-effort. If env is missing or the user has
   // no connected installations, we just hide the button.
@@ -298,6 +316,23 @@ export default async function ProjectStatsPage({
               </div>
               <WebmcpToggle projectId={id} initialEnabled={webmcpEnabled} />
             </div>
+          </section>
+        )}
+
+        {trackerEnabled && (
+          <section className="card p-4 space-y-3">
+            <div>
+              <h2 className="text-lg font-semibold">AI chat</h2>
+              <p className="text-sm text-[var(--color-muted)]">
+                {chatInitial.enabled
+                  ? "On. Your snippet shows a chat bubble answered by AI on c0mpute. \u201cText a human\u201d texts the phone below through smshub, and your SMS replies appear in the visitor's chat."
+                  : "Optional module. A chat bubble on every page with your snippet, answered by AI on c0mpute, with a \u201cText a human\u201d hand-off to your phone by SMS."}{" "}
+                <a href="/docs/statistics#chat" className="underline hover:text-[var(--color-foreground)]">
+                  How it works
+                </a>
+              </p>
+            </div>
+            <ChatSettings projectId={id} initial={chatInitial} />
           </section>
         )}
 

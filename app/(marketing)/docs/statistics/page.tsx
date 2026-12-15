@@ -266,6 +266,40 @@ chromium --load-extension=./crawlproof-declare --disable-extensions-except=./cra
         </p>
       </section>
 
+      <section id="chat" className="mt-10 space-y-3">
+        <h2 className="text-2xl font-bold">AI chat plugin (optional)</h2>
+        <p className="text-sm leading-relaxed">
+          A chat bubble on every page that runs your snippet. Visitors&apos;
+          questions are answered by AI on the{" "}
+          <a className="underline" href="https://c0mpute.com">c0mpute</a> network
+          (with OpenAI or Anthropic as a fallback when it is slow), using the
+          notes you give it about your site. A{" "}
+          <span className="font-mono">Text a human</span> button texts your
+          phone through <a className="underline" href="https://smshub.dev">smshub</a>{" "}
+          with the conversation so far; reply to that text and your answer shows
+          up in the visitor&apos;s chat window. Start a reply with the{" "}
+          <span className="font-mono">#CODE</span> from the text when more than
+          one chat is waiting on you, or reply{" "}
+          <span className="font-mono">close</span> to end it.
+        </p>
+        <p className="text-sm leading-relaxed">
+          Switch it on under <span className="font-mono">Stats → AI chat</span>,
+          set the phone and the notes there, and read or answer conversations
+          under <span className="font-mono">Conversations</span>. The snippet you
+          already installed picks it up;{" "}
+          <span className="font-mono">data-chat=&quot;off&quot;</span> on the tag
+          always wins. Without the tracker, load it directly:
+        </p>
+        <pre className="overflow-x-auto rounded border border-[var(--color-border)] bg-[#0b0d10] p-3 font-mono text-xs leading-relaxed">{`<script async src="https://crawlproof.com/chat.js" data-site="<project_id>"></script>`}</pre>
+        <p className="text-sm leading-relaxed">
+          The widget renders in a shadow root with a constructable stylesheet, so
+          your CSS cannot break it and it needs no inline-style CSP exception.
+          It needs <span className="font-mono">script-src</span> and{" "}
+          <span className="font-mono">connect-src</span> for crawlproof.com, the
+          same as stats.js.
+        </p>
+      </section>
+
       <section id="server-side" className="mt-10 space-y-3">
         <h2 className="text-2xl font-bold">Server-side, CLI, and programmatic</h2>
         <p className="text-sm leading-relaxed">
