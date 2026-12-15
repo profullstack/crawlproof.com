@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
     }
     if (conversation.status === "closed") throw new ChatError(409, "this conversation is closed, start a new one");
 
-    const { answer } = await visitorMessage(p, conversation, message);
+    const { answer } = await visitorMessage(p, conversation, message, body.ctx);
     if (answer) after(answer);
     const afterId = Number(body.after) || 0;
     return json({

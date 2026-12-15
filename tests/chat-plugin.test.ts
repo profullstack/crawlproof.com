@@ -132,3 +132,19 @@ describe("AI prompt shaping", () => {
     expect(systemPrompt({ name: "X", domain: null, about: null, humanEnabled: false })).not.toContain("Text a human");
   });
 });
+
+describe("page context", () => {
+  it("is short and quoted, and empty without data", async () => {
+    const { pageContext } = await import("@/lib/chat/context");
+    expect(pageContext(null)).toBe("");
+    expect(pageContext({ title: "Pricing", description: "Plans  from $5" })).toBe(
+      'The visitor is on a page titled "Pricing" described as: Plans from $5.',
+    );
+    expect(pageContext({ title: "x".repeat(500) }).length).toBeLessThan(260);
+  });
+  it("the widget sends it", async () => {
+    const text = await (await chatScript()).text();
+    expect(text).toContain("ctx: pageCtx()");
+    expect(() => new Function(text)).not.toThrow();
+  });
+});
