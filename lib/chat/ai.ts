@@ -39,9 +39,21 @@ function chatRouter(): AiRouter {
         }),
       ]
     : [];
+  // CHAT_*_API_KEY lets chat have a paid fallback without switching one on
+  // for every other backend job (autoblog, ads) that reads the plain keys.
+  const openaiKey = process.env.CHAT_OPENAI_API_KEY || env.openaiApiKey;
+  const anthropicKey = process.env.CHAT_ANTHROPIC_API_KEY || env.anthropicApiKey;
   const fallback: TextProvider[] = [];
-  if (env.openaiApiKey) fallback.push(new OpenAIProvider({ apiKey: env.openaiApiKey, timeoutMs: 30_000 }));
-  if (env.anthropicApiKey) fallback.push(new AnthropicProvider({ apiKey: env.anthropicApiKey, timeoutMs: 30_000 }));
+  if (openaiKey) fallback.push(new OpenAIProvider({ apiKey: openaiKey, timeoutMs: 30_000 }));
+  if (anthropicKey) {
+    fallback.push(
+      new AnthropicProvider({
+        apiKey: anthropicKey,
+        timeoutMs: 30_000,
+        ...(process.env.CHAT_ANTHROPIC_MODEL ? { model: process.env.CHAT_ANTHROPIC_MODEL } : {}),
+      }),
+    );
+  }
   router = new AiRouter({ primary, fallback });
   return router;
 }
