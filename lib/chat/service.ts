@@ -2,6 +2,7 @@
 // an SMS reply from the human. Routes stay thin and call these.
 
 import { generateChatReply, systemPrompt } from "./ai";
+import { pageContext, siteContext } from "./context";
 import { handoffText, normalizePhone, relayText, sendToHuman, smsConfigured } from "./sms";
 import {
   ChatError,
@@ -77,11 +78,12 @@ export async function requireLiveProject(site: string): Promise<ChatProject> {
  * widget polls), so a slow c0mpute job never holds a request open. A hand-off
  * that happened meanwhile wins: the AI stays quiet once a human is on it.
  */
-export async function answerWithAi(p: ChatProject, conversationId: string): Promise<void> {
+export async function answerWithAi(p: ChatProject, conversationId: string, ctx?: unknown): Promise<void> {
   try {
     const turns = await listMessages(conversationId);
+    const about = [p.chat_about || (await siteContext(p.url)), pageContext(ctx)].filter(Boolean).join("\n\n");
     const { text, provider } = await generateChatReply(
-      systemPrompt({ name: siteName(p), domain: siteDomain(p), about: p.chat_about, humanEnabled: humanAvailable(p) }),
+      systemPrompt({ name: siteName(p), domain: siteDomain(p), about: about || null, humanEnabled: humanAvailable(p) }),
       turns,
     );
     const { data } = await db()
@@ -112,9 +114,10 @@ export async function visitorMessage(
   p: ChatProject,
   c: Conversation,
   body: string,
+  ctx?: unknown,
 ): Promise<{ answer: (() => Promise<void>) | null }> {
   await addMessage(c.id, "visitor", body);
-  if (c.status === "ai") return { answer: () => answerWithAi(p, c.id) };
+  if (c.status === "ai") return { answer: () => answerWithAi(p, c.id, ctx) };
   if ((c.status === "waiting" || c.status === "human") && c.human_phone) {
     const sent = await sendToHuman(c.human_phone, relayText(c.code, body));
     if (!sent.ok) await addMessage(c.id, "system", "Your message could not be passed on by text. Please try again shortly.");

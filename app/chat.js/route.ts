@@ -37,6 +37,10 @@ const snippet = `(function(){
     var KEY = 'crawlproof.chat.' + siteId;
     function load() { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (_) { return {}; } }
     function save(st) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) {} }
+    function pageCtx() {
+      var d = document.querySelector('meta[name="description"]') || document.querySelector('meta[property="og:description"]');
+      return { title: (document.title || '').slice(0, 200), description: d ? String(d.getAttribute('content') || '').slice(0, 400) : '' };
+    }
     function visitor() { try { return localStorage.getItem('crawlproof.visitor') || ''; } catch (_) { return ''; } }
 
     function api(path, opts) {
@@ -194,7 +198,7 @@ const snippet = `(function(){
         api('messages', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ site: siteId, conversation: st.conversation || '', token: st.token || '', message: text, page: location.href, visitor: visitor(), after: lastId })
+          body: JSON.stringify({ site: siteId, conversation: st.conversation || '', token: st.token || '', message: text, page: location.href, visitor: visitor(), after: lastId, ctx: pageCtx() })
         }).then(function(j){
           st.conversation = j.conversation; st.token = j.token || st.token;
           if (j.pending) { pending = true; st.pendingSince = Date.now(); }
