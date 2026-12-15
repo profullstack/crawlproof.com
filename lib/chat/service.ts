@@ -1,0 +1,190 @@
+// The chat plugin's flows: a visitor message, the "Text a human" hand-off, and
+// an SMS reply from the human. Routes stay thin and call these.
+
+import { generateChatReply, systemPrompt } from "./ai";
+import { handoffText, normalizePhone, relayText, sendToHuman, smsConfigured } from "./sms";
+import {
+  ChatError,
+  addMessage,
+  chatLive,
+  db,
+  conversationForSms,
+  listMessages,
+  loadChatProject,
+  openConversation,
+  recentHandoffs,
+  setStatus,
+  type ChatProject,
+  type Conversation,
+} from "./store";
+
+export type PublicChatConfig = {
+  enabled: true;
+  title: string;
+  greeting: string;
+  accent: string | null;
+  position: "right" | "left";
+  human: boolean;
+  humanLabel: string;
+};
+
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+export function siteName(p: Pick<ChatProject, "name" | "url">): string {
+  if (p.name) return p.name;
+  try {
+    return p.url ? new URL(p.url).hostname : "this site";
+  } catch {
+    return "this site";
+  }
+}
+
+export function siteDomain(p: Pick<ChatProject, "url">): string | null {
+  try {
+    return p.url ? new URL(p.url).hostname : null;
+  } catch {
+    return null;
+  }
+}
+
+export function humanAvailable(p: ChatProject): boolean {
+  return Boolean(normalizePhone(p.chat_human_phone) && smsConfigured());
+}
+
+/** What /api/chat/v1/config serves. Never includes the phone or the prompt notes. */
+export function publicChatConfig(p: ChatProject): PublicChatConfig {
+  const c = (p.chat_config ?? {}) as Record<string, unknown>;
+  const accent = str(c.accent, 32);
+  return {
+    enabled: true,
+    title: str(c.title, 60) || `Chat with ${siteName(p)}`,
+    greeting: str(c.greeting, 400) || "Hi! Ask me anything about this site. Want a person instead? Tap “Text a human”.",
+    accent: /^#[0-9a-f]{3,8}$/i.test(accent) ? accent : null,
+    position: c.position === "left" ? "left" : "right",
+    human: humanAvailable(p),
+    humanLabel: str(c.humanLabel, 40) || "Text a human",
+  };
+}
+
+export async function requireLiveProject(site: string): Promise<ChatProject> {
+  const p = await loadChatProject(site);
+  if (!chatLive(p)) throw new ChatError(404, "chat is not enabled for this site");
+  return p;
+}
+
+/**
+ * Write the AI's answer for a conversation. Runs after the response (the
+ * widget polls), so a slow c0mpute job never holds a request open. A hand-off
+ * that happened meanwhile wins: the AI stays quiet once a human is on it.
+ */
+export async function answerWithAi(p: ChatProject, conversationId: string): Promise<void> {
+  try {
+    const turns = await listMessages(conversationId);
+    const { text, provider } = await generateChatReply(
+      systemPrompt({ name: siteName(p), domain: siteDomain(p), about: p.chat_about, humanEnabled: humanAvailable(p) }),
+      turns,
+    );
+    const { data } = await db()
+      .from("chat_conversations")
+      .select("status")
+      .eq("id", conversationId)
+      .maybeSingle();
+    if (data?.status && data.status !== "ai") return;
+    await addMessage(conversationId, "ai", text || "Sorry, I don't have an answer for that.", provider);
+  } catch (e) {
+    console.warn("[chat] ai reply failed", (e as Error).message);
+    await addMessage(
+      conversationId,
+      "system",
+      humanAvailable(p)
+        ? "The assistant is not answering right now. Tap “Text a human” to reach a person."
+        : "The assistant is not answering right now. Please try again in a minute.",
+    ).catch(() => {});
+  }
+}
+
+/**
+ * A visitor's message. While the AI has the conversation it is queued for an
+ * AI answer (returned as `answer` for the caller to run after responding);
+ * once a human has it, it goes to their phone.
+ */
+export async function visitorMessage(
+  p: ChatProject,
+  c: Conversation,
+  body: string,
+): Promise<{ answer: (() => Promise<void>) | null }> {
+  await addMessage(c.id, "visitor", body);
+  if (c.status === "ai") return { answer: () => answerWithAi(p, c.id) };
+  if ((c.status === "waiting" || c.status === "human") && c.human_phone) {
+    const sent = await sendToHuman(c.human_phone, relayText(c.code, body));
+    if (!sent.ok) await addMessage(c.id, "system", "Your message could not be passed on by text. Please try again shortly.");
+  }
+  return { answer: null };
+}
+
+const HANDOFFS_PER_HOUR = Number(process.env.CHAT_HANDOFFS_PER_HOUR ?? 20);
+
+export async function requestHuman(
+  p: ChatProject,
+  c: Conversation,
+  input: { name?: string | null; contact?: string | null; message?: string | null },
+): Promise<{ status: Conversation["status"] }> {
+  const phone = normalizePhone(p.chat_human_phone);
+  if (!phone || !smsConfigured()) throw new ChatError(409, "this site has no human hand-off");
+  if (c.status === "waiting" || c.status === "human") return { status: c.status };
+  if ((await recentHandoffs(p.id, 3600_000)) >= HANDOFFS_PER_HOUR) {
+    throw new ChatError(429, "too many hand-offs right now, try again later");
+  }
+  const name = str(input.name, 80) || null;
+  const contact = str(input.contact, 120) || null;
+  if (input.message && str(input.message, 2000)) await addMessage(c.id, "visitor", str(input.message, 2000));
+  const recent = await listMessages(c.id);
+  const sent = await sendToHuman(
+    phone,
+    handoffText({
+      code: c.code,
+      site: siteDomain(p) ?? siteName(p),
+      pageUrl: c.page_url,
+      visitorName: name,
+      visitorContact: contact,
+      recent,
+    }),
+  );
+  if (!sent.ok) {
+    console.warn("[chat] hand-off failed", sent.error);
+    throw new ChatError(502, "could not reach a human right now, please try again");
+  }
+  await setStatus(c.id, {
+    status: "waiting",
+    human_phone: phone,
+    visitor_name: name,
+    visitor_contact: contact,
+    human_requested_at: new Date().toISOString(),
+  });
+  await addMessage(
+    c.id,
+    "system",
+    "A person has been texted and will reply here. You can keep typing; your messages go to them too." +
+      (contact ? " If you close this page they can reach you at the contact you left." : ""),
+  );
+  return { status: "waiting" };
+}
+
+/** An SMS from a human phone (smshub message.received). Returns where it went. */
+export async function inboundSms(from: string, body: string): Promise<{ routed: boolean; conversation?: string }> {
+  const phone = normalizePhone(from);
+  if (!phone || !body.trim()) return { routed: false };
+  const hit = await conversationForSms(phone, body);
+  if (!hit || !hit.text) return { routed: false };
+  const { conversation: c, text } = hit;
+  if (/^(close|done|end)$/i.test(text)) {
+    await setStatus(c.id, { status: "closed" });
+    await addMessage(c.id, "system", "The conversation was closed. Thanks for chatting!");
+    return { routed: true, conversation: c.id };
+  }
+  if (c.status !== "human") await setStatus(c.id, { status: "human" });
+  await addMessage(c.id, "human", text, "sms");
+  return { routed: true, conversation: c.id };
+}
+
+export { openConversation };

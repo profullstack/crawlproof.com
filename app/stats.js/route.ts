@@ -118,6 +118,38 @@ const snippet = `(function(){
       }
     })();
 
+    // AI chat plugin. Opt-in per project (Stats -> AI chat). The config answer
+    // is browser-cached (an hour when off, five minutes when on), so a site
+    // without chat pays one cached request. Loads after the page is idle and
+    // never twice (the footer may print a direct chat.js tag too).
+    // data-chat="off" on the tag always wins.
+    (function(){
+      try {
+        if (s.dataset.chat === 'off' || s.dataset.chat === 'false') return;
+        function present() {
+          return window.__crawlproofChat || window.__crawlproofChatMounted
+            || document.querySelector('script[src*="/chat.js"]');
+        }
+        function go() {
+          if (present()) return;
+          fetch(${JSON.stringify(env.siteUrl)} + '/api/chat/v1/config?site=' + encodeURIComponent(siteId), { credentials: 'omit', mode: 'cors' })
+            .then(function(r){ return r.ok ? r.json() : null; })
+            .then(function(j){
+              if (!j || !j.enabled || present()) return;
+              window.__crawlproofChat = { site: siteId, config: j };
+              var cs = document.createElement('script');
+              cs.src = ${JSON.stringify(env.siteUrl)} + '/chat.js';
+              cs.async = true;
+              (document.head || document.documentElement).appendChild(cs);
+            })
+            .catch(function(){});
+        }
+        var idle = window.requestIdleCallback || function(fn){ return setTimeout(fn, 1500); };
+        if (document.readyState === 'complete') idle(go);
+        else window.addEventListener('load', function(){ idle(go); });
+      } catch (_) {}
+    })();
+
     function pageUrl() { return location.origin + location.pathname + location.search; }
 ${VISITOR_SNIPPET}
     // Session-only companion state. The visitor equivalents live in the shared
