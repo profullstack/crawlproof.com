@@ -5,6 +5,7 @@
 // part that touches the database, and it is written against a SupabaseClient
 // so the worker (service role) and the server actions can both call it.
 
+import { chunk, selectAll } from "../supabase/inChunks";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   decideBid,
@@ -82,25 +83,38 @@ export async function runAutobidSweep(
 ): Promise<AutobidSweepResult> {
   const result: AutobidSweepResult = { considered: 0, changed: 0, seeded: 0, held: 0 };
 
-  const { data: campaignRows, error: campaignError } = await sb
-    .from("ad_campaigns")
-    .select(
-      "id, owner_id, status, autobid, bid_credits, daily_budget_cents, spend_today_cents, spend_date, paper_spend_today_cents, paper_spend_date, bid_updated_at",
-    )
-    .in("status", ["active", "exhausted"])
-    .eq("autobid", true)
-    .limit(1000);
+  const { data: campaignRows, error: campaignError } = await selectAll<SweepCampaign>((after, limit) => {
+    const query = sb
+      .from("ad_campaigns")
+      .select(
+        "id, owner_id, status, autobid, bid_credits, daily_budget_cents, spend_today_cents, spend_date, paper_spend_today_cents, paper_spend_date, bid_updated_at",
+      )
+      .in("status", ["active", "exhausted"])
+      .eq("autobid", true)
+      .order("id", { ascending: true })
+      .limit(limit);
+    return after ? query.gt("id", after) : query;
+  });
   if (campaignError) return { ...result, failed: `ad_campaigns: ${campaignError.message}` };
-  const campaigns = (campaignRows as SweepCampaign[] | null) ?? [];
+  const campaigns = campaignRows ?? [];
   if (!campaigns.length) return result;
-  const ids = campaigns.map((c) => c.id);
 
-  const { data: creativeRows, error: creativeError } = await sb
-    .from("ad_creatives")
-    .select("campaign_id, format")
-    .eq("status", "ready")
-    .in("campaign_id", ids)
-    .range(0, 4999);
+  // Joined rather than asked for by campaign id. The id list was 1,000 long,
+  // the gateway refused the URL, and no bid moved from 2026-10-06 until this.
+  const { data: creativeRows, error: creativeError } = await selectAll<{ id: string; campaign_id: string; format: string }>(
+    (after, limit) => {
+      const query = sb
+        .from("ad_creatives")
+        .select("id, campaign_id, format, ad_campaigns!inner(status, autobid)")
+        .eq("status", "ready")
+        .in("ad_campaigns.status", ["active", "exhausted"])
+        .eq("ad_campaigns.autobid", true)
+        .order("id", { ascending: true })
+        .limit(limit);
+      return after ? query.gt("id", after) : query;
+    },
+    1000,
+  );
   if (creativeError) return { ...result, failed: `ad_creatives: ${creativeError.message}` };
 
   const since = new Date(now.getTime() - AUTOBID_ACTIVITY_WINDOW_MS).toISOString();
@@ -112,7 +126,7 @@ export async function runAutobidSweep(
   // Who competes with whom: campaigns by format, then the union per campaign.
   const formatsByCampaign = new Map<string, Set<string>>();
   const campaignsByFormat = new Map<string, Set<string>>();
-  for (const row of (creativeRows as { campaign_id: string; format: string }[] | null) ?? []) {
+  for (const row of creativeRows ?? []) {
     if (!formatsByCampaign.has(row.campaign_id)) formatsByCampaign.set(row.campaign_id, new Set());
     formatsByCampaign.get(row.campaign_id)!.add(row.format);
     if (!campaignsByFormat.has(row.format)) campaignsByFormat.set(row.format, new Set());
@@ -124,6 +138,25 @@ export async function runAutobidSweep(
   for (const row of (activityRows as { campaign_id: string; impressions: unknown; clicks: unknown }[] | null) ?? []) {
     activity.set(row.campaign_id, { impressions: num(row.impressions), clicks: num(row.clicks) });
   }
+
+  // Campaigns with the same formats have the same rivals, so work each set out
+  // once: per campaign it is every campaign against every other.
+  const markets = new Map<string, { competitors: number; median: number }>();
+  const marketFor = (campaignId: string) => {
+    const formats = [...(formatsByCampaign.get(campaignId) ?? [])].sort();
+    const key = formats.join(",") || campaignId;
+    let market = markets.get(key);
+    if (!market) {
+      const rivals = new Set<string>([campaignId]);
+      for (const format of formats) for (const id of campaignsByFormat.get(format) ?? []) rivals.add(id);
+      market = {
+        competitors: rivals.size,
+        median: medianBid([...rivals].map((id) => bidOf.get(id) ?? DEFAULT_BID_CREDITS)),
+      };
+      markets.set(key, market);
+    }
+    return market;
+  };
 
   const today = utcToday(now);
   const dayFraction = utcDayFraction(now);
@@ -141,12 +174,7 @@ export async function runAutobidSweep(
     result.considered += 1;
     const current = c.bid_credits ?? DEFAULT_BID_CREDITS;
 
-    const rivals = new Set<string>();
-    for (const format of formatsByCampaign.get(c.id) ?? []) {
-      for (const id of campaignsByFormat.get(format) ?? []) rivals.add(id);
-    }
-    rivals.add(c.id);
-    const market = medianBid([...rivals].map((id) => bidOf.get(id) ?? DEFAULT_BID_CREDITS));
+    const market = marketFor(c.id);
     const seen = activity.get(c.id) ?? { impressions: 0, clicks: 0 };
 
     const decision: AutobidDecision = decideBid({
@@ -156,8 +184,8 @@ export async function runAutobidSweep(
       dayFraction,
       impressions24h: seen.impressions,
       clicks24h: seen.clicks,
-      competitors: rivals.size,
-      marketBidCredits: market,
+      competitors: market.competitors,
+      marketBidCredits: market.median,
     });
 
     const neverLogged = !c.bid_updated_at;
@@ -197,22 +225,30 @@ export async function runAutobidSweep(
     }
   }
 
-  for (const u of updates) {
-    const { error } = await sb
-      .from("ad_campaigns")
-      .update({ bid_credits: u.bid_credits, bid_updated_at: nowIso })
-      .eq("id", u.id);
-    if (error) return { ...result, failed: `ad_campaigns update: ${error.message}` };
+  // One write per new bid rather than one per campaign: bids are small whole
+  // numbers, so hundreds of campaigns land on a few dozen of them.
+  const idsByBid = new Map<number, string[]>();
+  for (const u of updates) idsByBid.set(u.bid_credits, [...(idsByBid.get(u.bid_credits) ?? []), u.id]);
+  for (const [bid_credits, bidIds] of idsByBid) {
+    for (const part of chunk(bidIds)) {
+      const { error } = await sb
+        .from("ad_campaigns")
+        .update({ bid_credits, bid_updated_at: nowIso })
+        .in("id", part)
+        // An advertiser who turned autobid off during the sweep keeps their bid.
+        .eq("autobid", true);
+      if (error) return { ...result, failed: `ad_campaigns update: ${error.message}` };
+    }
   }
-  if (touches.length) {
+  for (const part of chunk(touches)) {
     const { error } = await sb
       .from("ad_campaigns")
       .update({ bid_updated_at: nowIso })
-      .in("id", touches);
+      .in("id", part);
     if (error) return { ...result, failed: `ad_campaigns touch: ${error.message}` };
   }
-  if (inserts.length) {
-    const { error } = await sb.from("ad_bids").insert(inserts);
+  for (const part of chunk(inserts, 500)) {
+    const { error } = await sb.from("ad_bids").insert(part);
     if (error) return { ...result, failed: `ad_bids insert: ${error.message}` };
   }
   return result;

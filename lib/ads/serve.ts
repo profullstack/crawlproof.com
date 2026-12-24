@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { loadServingCreatives } from "./candidates";
+import { servingCreatives } from "./candidates";
 import { serviceClient } from "@/lib/supabase/service";
 import { env } from "@/lib/env";
 import {
@@ -275,7 +275,7 @@ export async function serveAd(
   // Campaigns with a ready creative in this format. 'exhausted' is a legacy
   // status no longer written by ad_charge_click — rows still carrying it are
   // live campaigns that ran dry, and belong on the free tier rather than dark.
-  const creatives = await loadServingCreatives(sb, format);
+  const creatives = await servingCreatives(sb, format);
 
   // No paid creative for this format → default CrawlProof house ad.
   if (!creatives || creatives.length === 0) return houseFill(format, theme);
