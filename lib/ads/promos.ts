@@ -9,6 +9,7 @@
 // Granting is idempotent and never extends: a second opt-in reads the first
 // promo back. Ninety days free is ninety days, not ninety per toggle.
 
+import { selectIn } from "../supabase/inChunks";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TRENDING_CPC_CENTS } from "./pricing";
 import { PROMO_KIND, promoState, promoWindow, type Promo, type PromoState } from "./trending";
@@ -75,14 +76,11 @@ export async function promosForCampaigns(
   const ids = [...new Set(campaignIds.filter(Boolean))];
   if (!ids.length) return out;
   try {
-    const { data, error } = await sb
-      .from("ad_promos")
-      .select(COLUMNS)
-      .in("campaign_id", ids)
-      .eq("kind", PROMO_KIND)
-      .is("revoked_at", null);
+    const { data, error } = await selectIn<PromoRow>(ids, (part) =>
+      sb.from("ad_promos").select(COLUMNS).in("campaign_id", part).eq("kind", PROMO_KIND).is("revoked_at", null),
+    );
     if (error || !data) return out;
-    for (const row of data as PromoRow[]) {
+    for (const row of data) {
       if (row.campaign_id) out.set(row.campaign_id, rowToPromo(row));
     }
   } catch {

@@ -393,7 +393,7 @@ describe("runAutobidSweep", () => {
 
   it("reports a failed read and writes nothing", async () => {
     const client: any = {
-      from: () => ({ select: () => ({ in: () => ({ eq: () => ({ limit: async () => ({ data: null, error: { message: "boom" } }) }) }) }) }),
+      from: () => ({ select: () => ({ in: () => ({ eq: () => ({ order: () => ({ limit: async () => ({ data: null, error: { message: "boom" } }) }) }) }) }) }),
       rpc: async () => ({ data: [], error: null }),
     };
     const r = await runAutobidSweep(client, NOON);

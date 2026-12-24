@@ -1,3 +1,4 @@
+import { selectIn } from "../supabase/inChunks";
 import { safeFontFamily } from "./creative";
 // Campaigns created from outside the dashboard.
 //
@@ -115,9 +116,9 @@ async function targetingFor(
     // `autobid` rides along for the same reason: it is behind its own
     // hand-applied migration. Absent, the answer is the column's default.
     type Res = { data: unknown[] | null; error: { message?: string } | null };
-    let res: Res = await sb.from("ad_campaigns").select("id, trending_topics, topics, autobid").in("id", ids);
+    let res: Res = await selectIn(ids, (part) => sb.from("ad_campaigns").select("id, trending_topics, topics, autobid").in("id", part));
     if (res.error && schemaLag(res.error.message)) {
-      res = await sb.from("ad_campaigns").select("id, trending_topics, topics").in("id", ids);
+      res = await selectIn(ids, (part) => sb.from("ad_campaigns").select("id, trending_topics, topics").in("id", part));
     }
     if (res.error || !res.data) return out;
     for (const row of res.data as { id: string; trending_topics: boolean | null; topics: string[] | null; autobid?: boolean | null }[]) {

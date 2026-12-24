@@ -25,3 +25,13 @@ process.env.SOCIAL_VAULT_KEY ??= Buffer.alloc(32, 7).toString("base64");
 const { setOperatorRowLoaderForTests } = await import("../lib/sealed/operator");
 setOperatorRowLoaderForTests(async () => null);
 export {};
+
+// Serving shares what it read between fills. Each test brings its own data.
+import { beforeEach } from "vitest";
+beforeEach(async () => {
+  // Through vitest's module registry, so a test that resets modules gets a fresh copy anyway.
+  const { resetInventoryCache } = await import("@/lib/ads/candidates");
+  const { resetPaperSpendCache } = await import("@/lib/ads/paperSpend");
+  resetInventoryCache?.();
+  resetPaperSpendCache?.();
+});
