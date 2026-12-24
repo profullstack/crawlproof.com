@@ -40,7 +40,8 @@ import { competesForPaid, fillTier, matchTrend, trendWeight, type TrendMatch } f
 import { promoActiveFor, trendContextFor } from "./trendContext";
 import { promoForCampaign } from "./promos";
 import { promoState, clickChargeCents } from "./trending";
-import { paperWeight, type PaperBudgetFields } from "./autobid";
+import { paperWeight } from "./autobid";
+import { paperSpendToday } from "./paperSpend";
 import { paperCharge } from "./bids";
 import { claimClickCooldown } from "./click-cooldown";
 
@@ -370,10 +371,7 @@ export async function serveAd(
   // migration, and a deploy that lands first must not take every unit dark.
   // A read that fails means nobody has spent anything today, which is the
   // pre-autobid behaviour exactly.
-  const paperByCampaign = await paperSpendFor(
-    sb,
-    candidates.map((row) => oneCampaign(row.ad_campaigns).id),
-  );
+  const paperByCampaign = await paperSpendToday(sb, today);
 
   // Trending targeting, if anybody is using it. Costs one cached query on a
   // network where nobody is; see lib/ads/trendContext.ts.
@@ -647,37 +645,6 @@ export async function serveAd(
     trendTopics: matchFor(campaign.id).topics,
     promo: trend.any && promoActiveFor(trend, campaign.id),
   };
-}
-
-/**
- * Today's paper spend for a set of campaigns, keyed by id.
- *
- * Tolerant of everything: the columns not existing yet, the client being a
- * test double that knows nothing about this table, the network. Any of those
- * reads as "nothing spent", which weights the free tier by bid alone — the
- * paper auction still runs, only the daily cap goes unenforced until the
- * schema catches up.
- */
-async function paperSpendFor(
-  sb: ReturnType<typeof serviceClient>,
-  campaignIds: string[],
-): Promise<Map<string, PaperBudgetFields>> {
-  const out = new Map<string, PaperBudgetFields>();
-  const ids = [...new Set(campaignIds.filter(Boolean))];
-  if (!ids.length) return out;
-  try {
-    const { data, error } = await sb
-      .from("ad_campaigns")
-      .select("id, daily_budget_cents, paper_spend_today_cents, paper_spend_date")
-      .in("id", ids);
-    if (error || !Array.isArray(data)) return out;
-    for (const row of data as (PaperBudgetFields & { id: string })[]) {
-      if (row && typeof row === "object" && row.id) out.set(row.id, row);
-    }
-  } catch {
-    // see above
-  }
-  return out;
 }
 
 /**
