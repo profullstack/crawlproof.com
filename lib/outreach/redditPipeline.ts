@@ -234,7 +234,7 @@ export async function draftRedditReply(input: {
 
   const { anthropic, openai } = aiClients();
   if (!anthropic && !openai && !c0mputeEnabled()) {
-    return { ok: false, error: "No AI provider configured (ANTHROPIC_API_KEY / OPENAI_API_KEY)." };
+    return { ok: false, error: "No AI provider configured (c0mpute is disabled)." };
   }
 
   const mention = input.mentionProduct !== false;

@@ -698,7 +698,7 @@ export async function draftEmail(input: {
   }
   const { anthropic, openai } = aiClients();
   if (!anthropic && !openai && !c0mputeEnabled()) {
-    return { ok: false, problems: ["no AI provider configured (ANTHROPIC_API_KEY / OPENAI_API_KEY)"] };
+    return { ok: false, problems: ["no AI provider configured (c0mpute is disabled)"] };
   }
 
   const findings = input.prospect.audit_id ? await findingsFor(input.prospect.audit_id) : [];
@@ -797,7 +797,7 @@ async function draftCustomEmail(input: {
 
   const { anthropic, openai } = aiClients();
   if (!anthropic && !openai && !c0mputeEnabled()) {
-    return { ok: false, problems: ["no AI provider configured (ANTHROPIC_API_KEY / OPENAI_API_KEY)"] };
+    return { ok: false, problems: ["no AI provider configured (c0mpute is disabled)"] };
   }
 
   const host = normalizeHost(input.prospect.site_url ?? input.prospect.target_key);

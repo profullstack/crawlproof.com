@@ -148,7 +148,7 @@ export async function renderPostForPlatform(args: {
   }
   if (!anthropic && !openai && !c0mputeEnabled()) {
     throw new Error(
-      "No AI provider configured (ANTHROPIC_API_KEY / OPENAI_API_KEY).",
+      "No AI provider configured (c0mpute is disabled).",
     );
   }
 

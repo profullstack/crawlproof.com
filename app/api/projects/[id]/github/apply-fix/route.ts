@@ -1,7 +1,7 @@
 // POST /api/projects/[id]/github/apply-fix
 // Body: { owner, repo, installation_id, audit_id, finding_key, prompt?, fix_prompt? }
-// Consumes SCAN_CREDITS credits, asks Claude to patch the repo for one
-// specific audit finding, opens a PR. Refunds the credits on any failure.
+// Paused (lib/github/apply-fix.ts): refuses with a 503 before anything is
+// charged. GET ?preview_prompt=1 still returns the prompt to copy.
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -12,18 +12,15 @@ import { getOrMintInstallationToken } from "@/lib/github/installations";
 import {
   MAX_APPLY_FIX_PROMPT_LENGTH,
   MAX_LEGACY_FIX_PROMPT_LENGTH,
-  APPLY_FIX_MODEL_LABEL,
   applyFix,
   buildDefaultApplyFixPrompt,
+  APPLY_FIX_IS_PAUSED,
   APPLY_FIX_PAUSED,
 } from "@/lib/github/apply-fix";
-import { env } from "@/lib/env";
 import { getRepo } from "@/lib/github/repos";
 import { SCAN_CREDITS } from "@/lib/credits";
 
 export const runtime = "nodejs";
-// Agentic mode runs up to 20 Claude tool turns; each turn ~5s. Worst
-// case is ~2 minutes, but realistic fixes finish in 20-40s.
 export const maxDuration = 300;
 
 const APPLY_FIX_MIN_TOKEN_TTL_MS = 15 * 60_000;
@@ -170,7 +167,6 @@ async function buildPromptPreview(args: {
   });
   return {
     prompt,
-    model: APPLY_FIX_MODEL_LABEL,
     defaultBranch: repoMeta.default_branch,
   };
 }
@@ -187,7 +183,7 @@ async function runApplyFixJob(args: {
     await onProgress?.(message);
   };
   // Before anything is charged or written.
-  if (!env.anthropicApiKey) throw new RouteError(503, APPLY_FIX_PAUSED);
+  if (APPLY_FIX_IS_PAUSED) throw new RouteError(503, APPLY_FIX_PAUSED);
   const { audit, finding } = await loadApplyFixContext({
     projectId,
     userId,
@@ -262,7 +258,7 @@ async function runApplyFixJob(args: {
     const token = await getOrMintInstallationToken(body.installation_id, {
       minTtlMs: APPLY_FIX_MIN_TOKEN_TTL_MS,
     });
-    await progress("Starting Claude fix agent…");
+    await progress("Starting the fix agent…");
     const result = await applyFix({
       token,
       owner: body.owner,

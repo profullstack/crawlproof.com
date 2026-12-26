@@ -1,9 +1,8 @@
-// Sitemap crawl + page-metadata + embeddings pipeline.
+// Sitemap crawl + page-metadata pipeline.
 //
 // Inputs: a site_id whose lx_site row has sitemap_url + blog_root_url set.
-// Outputs: lx_site_page rows (one per discovered URL) with title, description,
-//          is_blog_post flag, and a 1536-dim embedding for internal-link
-//          matching.
+// Outputs: lx_site_page rows (one per discovered URL) with title, description
+//          and is_blog_post flag.
 //
 // Behavior:
 //  * Handles <urlset>, <sitemapindex>, and nested sitemapindex (up to 3 levels).
@@ -11,21 +10,17 @@
 //    order when lastmod is absent) so the MAX_PAGES cap fills from new content.
 //  * Caps at MAX_PAGES per site to bound cost on huge sitemaps.
 //  * Fetches page HTML with HTML_CONCURRENCY parallel requests.
-//  * Embeds titles+descriptions in batches of EMBED_BATCH.
-//  * Idempotent — re-running re-embeds and updates last_seen_at; pages
+//  * Idempotent — re-running updates last_seen_at; pages
 //    that disappear from the sitemap are NOT deleted in v1 (they just go
 //    stale; cleanup is a future job).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import OpenAI from "openai";
 import { CRAWL_FETCH_TIMEOUT_MS, CrawlHttpError, crawlRecheckAt } from "@/lib/crawl/policy";
 
 const FETCH_TIMEOUT_MS = CRAWL_FETCH_TIMEOUT_MS;
 const UA = "Crawlproof-LinkExchange/1.0 (+https://crawlproof.com)";
 const MAX_PAGES = 200;
 const HTML_CONCURRENCY = 5;
-const EMBED_BATCH = 100;
-const EMBED_MODEL = "text-embedding-3-small"; // 1536 dims, matches schema
 const MAX_NESTED_SITEMAPS = 20;
 
 type SiteRow = {
@@ -299,17 +294,6 @@ export function isBlogPost(url: string, blogRootUrl: string): boolean {
   }
 }
 
-async function embedBatch(
-  openai: OpenAI,
-  inputs: string[],
-): Promise<number[][]> {
-  const res = await openai.embeddings.create({
-    model: EMBED_MODEL,
-    input: inputs,
-  });
-  return res.data.map((d) => d.embedding as number[]);
-}
-
 export type CrawlResult = {
   ok: boolean;
   discovered: number;
@@ -320,9 +304,9 @@ export type CrawlResult = {
 
 export async function crawlSitemap(
   siteId: string,
-  deps: { supabase: SupabaseClient<any>; openai: OpenAI },
+  deps: { supabase: SupabaseClient<any> },
 ): Promise<CrawlResult> {
-  const { supabase, openai } = deps;
+  const { supabase } = deps;
   const { data: site, error: siteErr } = await supabase
     .from("lx_site")
     .select("id, sitemap_url, blog_root_url")
@@ -369,49 +353,14 @@ export async function crawlSitemap(
   const fetched = await mapWithConcurrency(urls, HTML_CONCURRENCY, fetchPageMeta);
   const okPages = fetched.filter((p) => p.ok && (p.title || p.description));
 
-  // Build embedding inputs only for pages we'll write.
-  const embedInputs = okPages.map((p) => {
-    const t = p.title ?? "";
-    const d = p.description ?? "";
-    return [t, d].filter(Boolean).join("\n\n").slice(0, 8000);
-  });
-
-  const embeddings: number[][] = [];
-  for (let i = 0; i < embedInputs.length; i += EMBED_BATCH) {
-    const batch = embedInputs.slice(i, i + EMBED_BATCH);
-    if (batch.length === 0) continue;
-    try {
-      const out = await embedBatch(openai, batch);
-      embeddings.push(...out);
-    } catch (err) {
-      await supabase
-        .from("lx_site")
-        .update(
-          sitemapFailureFields(
-            `error: embedding ${err instanceof Error ? err.message : "failed"}`,
-            new Date(),
-          ),
-        )
-        .eq("id", site.id);
-      return {
-        ok: false,
-        discovered: urls.length,
-        fetched: okPages.length,
-        embedded: 0,
-        error: "embedding failed",
-      };
-    }
-  }
-
-  // Upsert rows. pgvector expects an array literal "[v1,v2,...]" — supabase-js
-  // serializes JS arrays directly when the column type is vector.
+  // Upsert rows. No embedding: c0mpute serves none, and leaving the column out
+  // keeps the vector a page already has.
   const now = new Date().toISOString();
-  const rows = okPages.map((p, i) => ({
+  const rows = okPages.map((p) => ({
     site_id: site.id,
     url: p.url,
     title: p.title,
     description: p.description,
-    embedding: embeddings[i] ?? null,
     is_blog_post: isBlogPost(p.url, site.blog_root_url),
     last_seen_at: now,
   }));
@@ -431,7 +380,7 @@ export async function crawlSitemap(
         ok: false,
         discovered: urls.length,
         fetched: okPages.length,
-        embedded: embeddings.length,
+        embedded: 0,
         error: error.message,
       };
     }
@@ -446,6 +395,6 @@ export async function crawlSitemap(
     ok: true,
     discovered: urls.length,
     fetched: okPages.length,
-    embedded: embeddings.length,
+    embedded: 0,
   };
 }

@@ -1,10 +1,7 @@
-import Anthropic from "@anthropic-ai/sdk";
-import OpenAI from "openai";
 import { z } from "zod/v4";
 import { env } from "../env";
 import { generateStructuredOutput } from "./backendAi";
 
-const CLAUDE_KEYWORD_MODEL = "claude-haiku-4-5-20251001";
 
 const KeywordIntent = z.enum([
   "informational",
@@ -330,40 +327,16 @@ export function flattenBuyerJourneyKeywords(
 
 export async function generateBuyerJourneyKeywordOpportunities(
   input: BuyerJourneyKeywordInput,
-  deps?: {
-    anthropic?: Anthropic | null;
-    openai?: OpenAI | null;
-    anthropicApiKey?: string;
-    openaiApiKey?: string;
-    backendAiProvider?: string;
-  },
 ): Promise<{
   output: BuyerJourneyKeywordOutput;
   candidates: BuyerJourneyKeywordCandidate[];
 }> {
-  const anthropic =
-    deps?.anthropic ??
-    (deps?.anthropicApiKey || env.anthropicApiKey
-      ? new Anthropic({ apiKey: deps?.anthropicApiKey ?? env.anthropicApiKey })
-      : null);
-  const openai =
-    deps?.openai ??
-    (deps?.openaiApiKey || env.openaiApiKey
-      ? new OpenAI({ apiKey: deps?.openaiApiKey ?? env.openaiApiKey })
-      : null);
-
   const generated = await generateStructuredOutput({
     name: "buyer_journey_keyword_research",
     schema: BuyerJourneyKeywordOutput,
     system: BUYER_JOURNEY_KEYWORD_INSTRUCTIONS,
     user: buildBuyerJourneyKeywordPrompt(input),
-    anthropic,
-    openai,
-    preference: deps?.backendAiProvider,
-    anthropicModel: CLAUDE_KEYWORD_MODEL,
     maxTokens: 5000,
-    anthropicEffort: false,
-    openaiStructuredOutputs: true,
     openaiJsonSchema: BUYER_JOURNEY_KEYWORD_JSON_SCHEMA,
   });
 
