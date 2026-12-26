@@ -242,14 +242,14 @@ export const ENGINES: Record<Engine, EngineMeta> = {
   claude: {
     label: "Claude Sonnet 4.6",
     cost: SCAN_CREDITS,
-    available: true,
+    available: false, // c0mpute only: no Claude or OpenAI in the product (2026-12-25)
     blurb:
       "Anthropic's fast tier with web_fetch + web_search. Snappy AEO audit framed the way ClaudeBot would discover your site.",
   },
   openai: {
     label: "OpenAI GPT-5 Mini",
     cost: SCAN_CREDITS,
-    available: true,
+    available: false, // c0mpute only: no Claude or OpenAI in the product (2026-12-25)
     blurb:
       "OpenAI's fast tier with live web search. Snappy second opinion framed the way an OpenAI-tier answer engine would.",
   },

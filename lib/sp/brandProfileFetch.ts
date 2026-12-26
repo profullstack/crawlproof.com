@@ -5,7 +5,7 @@ import OpenAI from "openai";
 // helper can't read. Mirrors lib/lx/detectBlog.ts.
 import { z } from "zod/v4";
 import { env } from "../env";
-import { generateStructuredOutput } from "../lx/backendAi";
+import { c0mputeEnabled, generateStructuredOutput } from "../lx/backendAi";
 
 const FETCH_TIMEOUT_MS = 8000;
 const MAX_BYTES = 200_000;
@@ -183,8 +183,8 @@ export async function extractBrandProfile(args: {
 }): Promise<BrandProfileExtract> {
   const anthropicApiKey = env.anthropicApiKey;
   const openaiApiKey = env.openaiApiKey;
-  if (!anthropicApiKey && !openaiApiKey) {
-    throw new Error("OPENAI_API_KEY or ANTHROPIC_API_KEY not set");
+  if (!anthropicApiKey && !openaiApiKey && !c0mputeEnabled()) {
+    throw new Error("no AI provider configured (c0mpute is disabled)");
   }
 
   const user = [
