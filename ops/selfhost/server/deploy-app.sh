@@ -84,7 +84,9 @@ prune_images() {
 health() {
   local i
   for i in $(seq 1 "$((HEALTH_TIMEOUT / 5))"); do
-    if curl -fsS -m 5 -o /dev/null "http://127.0.0.1:${APP_PORT}/"; then return 0; fi
+    # Its own user agent: the site rate limits curl (600 requests an hour across
+    # everyone using it), and a spent limit rolled back a healthy deploy.
+    if curl -fsS -m 5 -A 'crawlproof-deploy-health/1' -o /dev/null "http://127.0.0.1:${APP_PORT}/"; then return 0; fi
     sleep 5
   done
   return 1
