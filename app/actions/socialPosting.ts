@@ -22,17 +22,9 @@ import { STATS_READ } from "@/lib/sp/apiAuth";
 import { serviceClient } from "@/lib/supabase/service";
 import { processProjectSocialFeed, type FeedType } from "@/lib/sp/feedAutopost";
 import { fetchSiteText, extractBrandProfile } from "@/lib/sp/brandProfileFetch";
-import Anthropic from "@anthropic-ai/sdk";
-import OpenAI from "openai";
 
 // Reuse a single SDK instance across action invocations — these are
 // stateless wrappers around fetch + a key.
-const anthropicSdk = process.env.ANTHROPIC_API_KEY
-  ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
-  : null;
-const openaiSdk = process.env.OPENAI_API_KEY
-  ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-  : null;
 
 type Ok<T = undefined> = { ok: true } & (T extends undefined ? {} : T);
 type Err = { ok: false; error: string };
@@ -749,7 +741,7 @@ export async function checkSocialFeedNow(
   if (!project) return { ok: false, error: "Project not found." };
 
   const result = await processProjectSocialFeed(serviceClient(), projectId, {
-    clients: { anthropic: anthropicSdk, openai: openaiSdk },
+    clients: { anthropic: null, openai: null },
   });
   revalidatePath(`/dashboard/projects/${projectId}/social`);
   if (!result.ok) return { ok: false, error: result.error ?? "Feed check failed." };
@@ -888,8 +880,8 @@ export async function postNowFromUrl(input: {
   for (const account of accounts as Array<{ id: string; platform: string }>) {
     try {
       const rendered = await renderPostForPlatform({
-        anthropic: anthropicSdk,
-        openai: openaiSdk,
+        anthropic: null,
+        openai: null,
         platform: account.platform,
         url,
         articleTitle: title,

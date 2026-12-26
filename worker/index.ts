@@ -25,11 +25,9 @@ import { buildScanRunMarkdown } from "../lib/audit/summary-markdown";
 import { quoteFromFindings, type Quote } from "../lib/audit/quote";
 import type { Finding } from "../lib/audit/types";
 import { auditStuckAfterMinutes, auditStuckAfterMs } from "../lib/audit/timeouts";
-import OpenAI from "openai";
 import { claimDueSitemapRechecks, crawlSitemap } from "../lib/lx/sitemapCrawl";
 import { DataForSeoClient } from "../lib/lx/dataforseo";
 import { researchKeywords } from "../lib/lx/keywordsResearch";
-import Anthropic from "@anthropic-ai/sdk";
 import { generateArticle } from "../lib/lx/articleGen";
 import { deliverArticle } from "../lib/lx/webhookDeliver";
 import { getHub } from "../lib/webhooks/hub";
@@ -69,21 +67,15 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
   realtime: { transport: WebSocket as unknown as typeof globalThis.WebSocket },
 });
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
-const openai = process.env.OPENAI_API_KEY
-  ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-  : null;
-const anthropic = process.env.ANTHROPIC_API_KEY
-  ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
-  : null;
+// When the last image repair started, and whether it is still going.
+let repairingImages = false;
+let lastImageRepair = 0;
+const IMAGE_REPAIR_EVERY_MS = 30 * 60_000;
 
 async function processLxSitemap(siteId: string) {
-  if (!openai) {
-    console.error(`[worker] lx sitemap ${siteId}: OPENAI_API_KEY not set`);
-    return;
-  }
   console.log(`[worker] lx sitemap crawl ${siteId}`);
   try {
-    const r = await crawlSitemap(siteId, { supabase, openai });
+    const r = await crawlSitemap(siteId, { supabase });
     console.log(
       `[worker] lx sitemap ${siteId} ok=${r.ok} discovered=${r.discovered} fetched=${r.fetched} embedded=${r.embedded}${r.error ? ` error=${r.error}` : ""}`,
     );
@@ -99,10 +91,6 @@ async function processLxGuestPost(payload: {
   skipDeliver?: boolean;
   requestId?: string;
 }) {
-  if (!openai) {
-    console.error(`[worker] lx guest-post: OPENAI_API_KEY not set`);
-    return;
-  }
   const { authorSiteId, targetSiteId, topic, skipDeliver, requestId } = payload;
   console.log(
     `[worker] lx guest-post author=${authorSiteId} target=${targetSiteId} topic="${topic}" request=${requestId ?? "-"}`,
@@ -140,7 +128,7 @@ async function processLxGuestPost(payload: {
     const { generateGuestPost } = await import("../lib/lx/guestPostGen");
     const r = await generateGuestPost(
       { authorSiteId, targetSiteId, topic },
-      { supabase, openai, anthropic },
+      { supabase },
     );
     if (!r.ok) {
       console.warn(`[worker] lx guest-post failed: ${r.error}`);
@@ -182,17 +170,13 @@ async function processLxGenerate(
   siteId: string,
   opts: { skipDeliver?: boolean; manual?: boolean } = {},
 ) {
-  if (!openai) {
-    console.error(`[worker] lx generate ${siteId}: OPENAI_API_KEY not set`);
-    return;
-  }
   console.log(
     `[worker] lx article generate ${siteId}${opts.skipDeliver ? " (preview)" : ""}`,
   );
   try {
     const r = await generateArticle(
       siteId,
-      { supabase, openai, anthropic },
+      { supabase },
       { manual: !!opts.manual },
     );
     if (r.skipped) {
@@ -233,7 +217,7 @@ async function processLxKeywords(siteId: string) {
   console.log(`[worker] lx keywords research ${siteId}`);
   try {
     const dfs = new DataForSeoClient(login, password);
-    const r = await researchKeywords(siteId, { supabase, dfs, openai, anthropic });
+    const r = await researchKeywords(siteId, { supabase, dfs });
     if (r.ok) await clearKeywordResearchFailures(siteId);
     else await recordKeywordResearchFailure(siteId, r.error ?? "keyword research failed");
     console.log(
@@ -1089,7 +1073,7 @@ const server = http.createServer(async (req, res) => {
       }
       res.writeHead(202, { "content-type": "application/json" });
       res.end(JSON.stringify({ accepted: true }));
-      processBrowserPost({ postId: payload.postId, supabase, openai }).catch((e) =>
+      processBrowserPost({ postId: payload.postId, supabase, openai: null }).catch((e) =>
         console.error("[worker] browser post unhandled", e),
       );
     });
@@ -1306,19 +1290,23 @@ async function lxSweep() {
     console.log("[worker] lx sweep recovered", repaired);
   }
 
-  // Posts that published without their art. Image generation has no second
-  // provider, so an OpenAI outage silently ships image-less articles; this
-  // fills them back in once the provider recovers. Bounded per tick because
-  // each article is up to four "high" 1536x1024 renders.
-  if (openai) {
-    try {
-      const images = await repairMissingArticleImages(supabase, openai, { limit: 2 });
-      if (images.articlesRepaired > 0 || images.failures.length > 0) {
-        console.log("[worker] lx image repair", images);
-      }
-    } catch (err) {
-      console.warn("[worker] lx image repair crashed", err);
-    }
+  // Posts that published without their art: fill it in when c0mpute can draw.
+  // A picture takes minutes and this sweep runs every minute, so one article
+  // every half hour, never two at once, and not awaited: the rest of the sweep
+  // should not wait for it.
+  if (!repairingImages && Date.now() - lastImageRepair > IMAGE_REPAIR_EVERY_MS) {
+    repairingImages = true;
+    lastImageRepair = Date.now();
+    void repairMissingArticleImages(supabase, { limit: 1 })
+      .then((images) => {
+        if (images.articlesRepaired > 0 || images.failures.length > 0) {
+          console.log("[worker] lx image repair", images);
+        }
+      })
+      .catch((err) => console.warn("[worker] lx image repair crashed", err))
+      .finally(() => {
+        repairingImages = false;
+      });
   }
 
   // Guest-post requests are persisted before the worker is notified. If
@@ -1353,7 +1341,7 @@ async function browserPostSweep() {
     .limit(3);
   if (error || !posts) return;
   for (const post of posts) {
-    await processBrowserPost({ postId: post.id, supabase, openai }).catch((e) =>
+    await processBrowserPost({ postId: post.id, supabase, openai: null }).catch((e) =>
       console.error("[worker] browser post unhandled", e),
     );
   }
@@ -1362,7 +1350,7 @@ async function browserPostSweep() {
 async function socialFeedSweep() {
   const results = await processDueSocialFeeds(supabase, {
     limit: 10,
-    clients: { anthropic, openai },
+    clients: { anthropic: null, openai: null },
   });
   for (const result of results) {
     if (!result.ok) {
@@ -1413,7 +1401,7 @@ setInterval(
 // Promote drip engine: generate fresh AI marketing pitches and publish
 // them across connected social accounts on a recurring cadence.
 async function promoteSweep() {
-  const r = await processDuePromoteLists(supabase, { anthropic, openai });
+  const r = await processDuePromoteLists(supabase, { anthropic: null, openai: null });
   if (r.postsAttempted > 0) {
     console.log(
       `[worker] promote sweep lists=${r.listsProcessed} planned=${r.jobsPlanned} attempted=${r.postsAttempted} ok=${r.postsSucceeded} pending=${r.postsPending} fail=${r.postsFailed} paused=${r.listsPaused}`,

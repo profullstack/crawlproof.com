@@ -5,20 +5,15 @@
 // from no AI at all, never from a paid API the operator did not opt into:
 //
 //   copy (every format, summaries)  Infernet inference on c0mpute, through
-//                                   lib/lx/backendAi (the fleet-wide router;
-//                                   its OpenAI/Anthropic fallback is the
-//                                   standing 2026-11-02 rule, not ours to add)
+//                                   lib/lx/backendAi (no paid provider
+//                                   behind it)
 //   narration (video + audio ads)   c0mpute tts.synthesize via the speech
 //                                   gateway (`c0mpute speech serve`)
-//   hero image (image ads)          the advertiser's og:image; c0mpute has no
-//                                   live diffusion workers yet, so otherwise
-//                                   none. gpt-image only with
-//                                   AD_GENERATOR_PAID_IMAGES=1
+//   hero image (image ads)          the advertiser's og:image, otherwise none
 //   static / gif / video / audio    rendered by our own worker (Chromium
 //   assembly                        frames + ffmpeg), no model involved
 //
-// AD_GENERATOR_AGENT=off (or 0/false/no) restores the previous providers
-// (gpt-image heroes, ElevenLabs narration).
+// AD_GENERATOR_AGENT=off (or 0/false/no) restores ElevenLabs narration.
 
 export const AD_GENERATOR_AGENT = "ad-generator-agent";
 
@@ -34,16 +29,9 @@ function runtimeEnv(): Env {
 }
 
 const OFF = /^(0|off|false|no|disabled?)$/i;
-const ON = /^(1|on|true|yes|enabled?)$/i;
 
 export function adGeneratorAgentEnabled(env: Env = runtimeEnv()): boolean {
   return !OFF.test((env.AD_GENERATOR_AGENT ?? "").trim());
-}
-
-/** gpt-image heroes: always when the agent is off, only by opt-in when it is on. */
-export function paidHeroImagesAllowed(env: Env = runtimeEnv()): boolean {
-  if (!adGeneratorAgentEnabled(env)) return true;
-  return ON.test((env.AD_GENERATOR_PAID_IMAGES ?? "").trim());
 }
 
 export type NarrationRoute = "c0mpute" | "elevenlabs";

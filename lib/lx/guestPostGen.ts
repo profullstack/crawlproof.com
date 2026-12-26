@@ -21,8 +21,8 @@
 // guest post matches what a Target-native post would look like.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import OpenAI from "openai";
-import Anthropic from "@anthropic-ai/sdk";
+import type OpenAI from "openai";
+import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
 import { markdownToHtml } from "../markdown";
 import {
@@ -126,7 +126,7 @@ export async function generateGuestPost(
   input: GuestPostInput,
   deps: {
     supabase: SupabaseClient<any>;
-    openai: OpenAI;
+    openai?: OpenAI | null;
     anthropic?: Anthropic | null;
   },
 ): Promise<GuestPostResult> {
@@ -224,7 +224,7 @@ export async function generateGuestPost(
   await Promise.all([
     (async () => {
       try {
-        const bytes = await generateImage(openai, {
+        const bytes = await generateImage({
           title: article.title,
           excerpt: article.excerpt,
           metaDescription: article.meta_description,
@@ -244,7 +244,7 @@ export async function generateGuestPost(
     ...article.inline_image_prompts.map(async (p, i) => {
       try {
         const sectionContext = extractSectionForMarker(article.markdown_body, i + 1);
-        const bytes = await generateInlineImage(openai, p.prompt, target.niche, {
+        const bytes = await generateInlineImage(p.prompt, target.niche, {
           kind: (p as { kind?: string }).kind,
           labels: (p as { labels?: string[] }).labels,
           sectionContext,

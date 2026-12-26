@@ -14,8 +14,9 @@
 //      as article-bound. Webhook delivery is a separate job.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import OpenAI from "openai";
-import Anthropic from "@anthropic-ai/sdk";
+import type OpenAI from "openai";
+import type Anthropic from "@anthropic-ai/sdk";
+import { c0mputeImage } from "@/lib/ai/c0mputeImage";
 // The SDK's zod helper imports from "zod/v4" internally and calls
 // z.toJSONSchema() — a v4-only API. Importing plain "zod" gives v3
 // schemas whose `_def` shape v4 can't read.
@@ -39,14 +40,10 @@ import {
   type ArticleChargeSource,
 } from "../autopilot/entitlements";
 
-const EMBED_MODEL = "text-embedding-3-small";
 const CLAUDE_MODEL = env.backendAiAnthropicModel;
-const IMAGE_MODEL = "gpt-image-2";
-const IMAGE_SIZE = "1536x1024";
 // gpt-image-2 quality tier: low / medium / high / auto. "medium" since
 // 2026-10-09: "high" on a hero + 3 inline images was ~$0.165 an image,
 // 60 images and ~$10 a day across the fleet. Medium is ~$0.04.
-const IMAGE_QUALITY: "low" | "medium" | "high" | "auto" = "medium";
 const BUCKET = "lx-article-images";
 
 // Cap on input to the LLM so a malicious or oversized sitemap can't
@@ -823,30 +820,22 @@ function buildInlineImagePrompt(
 }
 
 export async function generateInlineImage(
-  openai: OpenAI,
   promptText: string,
   nicheHint: string | null,
   opts: { kind?: string; labels?: string[]; sectionContext?: string } = {},
 ): Promise<Buffer | null> {
+  // c0mpute's image model cannot letter a chart or a diagram, so every kind is
+  // drawn as the text-free illustration rather than published with garbled labels.
   const prompt = buildInlineImagePrompt(
     {
       prompt: promptText,
-      kind: opts.kind ?? "concept",
+      kind: "concept",
       labels: opts.labels ?? [],
       sectionContext: opts.sectionContext,
     },
     nicheHint,
   );
-  const res = await openai.images.generate({
-    model: IMAGE_MODEL,
-    prompt,
-    size: IMAGE_SIZE,
-    quality: IMAGE_QUALITY,
-    n: 1,
-  });
-  const b64 = res.data?.[0]?.b64_json;
-  if (!b64) return null;
-  return Buffer.from(b64, "base64");
+  return c0mputeImage(prompt);
 }
 
 export type BannerStyle = "editorial" | "hype" | "concept" | "tech" | "bold_type";
@@ -918,7 +907,6 @@ const STYLE_DIRECTION: Record<BannerStyle, string> = {
 };
 
 export async function generateImage(
-  openai: OpenAI,
   meta: HeroImageMeta,
 ): Promise<Buffer | null> {
   // Hero image. The thumbnail on /blog AND the OG card on every share —
@@ -959,16 +947,7 @@ export async function generateImage(
   ]
     .filter(Boolean)
     .join(" ");
-  const res = await openai.images.generate({
-    model: IMAGE_MODEL,
-    prompt,
-    size: IMAGE_SIZE,
-    quality: IMAGE_QUALITY,
-    n: 1,
-  });
-  const b64 = res.data?.[0]?.b64_json;
-  if (!b64) return null;
-  return Buffer.from(b64, "base64");
+  return c0mputeImage(prompt);
 }
 
 export async function uploadImage(
@@ -1151,7 +1130,7 @@ export async function generateArticle(
   siteId: string,
   deps: {
     supabase: SupabaseClient<any>;
-    openai: OpenAI;
+    openai?: OpenAI | null;
     anthropic?: Anthropic | null;
   },
   opts: { manual?: boolean } = {},
@@ -1230,21 +1209,9 @@ export async function generateArticle(
   ]
     .filter(Boolean)
     .join(". ");
-  let queryEmbedding: number[] = [];
-  try {
-    const emb = await openai.embeddings.create({
-      model: EMBED_MODEL,
-      input: queryText,
-    });
-    queryEmbedding = emb.data[0].embedding as number[];
-  } catch (err) {
-    // Embeddings are OpenAI-only (c0mpute serves none). Without credit there
-    // the article still gets written, just without the vector-matched
-    // internal links; the other candidate sources below still apply.
-    console.warn(
-      `[lx] embedding failed, writing without vector links: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
+  // c0mpute serves no embeddings, so there are no vector-matched internal
+  // links; the other candidate sources below still apply.
+  const queryEmbedding: number[] = [];
 
   // Build the link-exchange candidate pool from three sources, ordered
   // by SEO value: prior posts (own + sitemap-discovered) carry topical
@@ -1510,7 +1477,7 @@ export async function generateArticle(
   await Promise.all([
     (async () => {
       try {
-        const bytes = await generateImage(openai, {
+        const bytes = await generateImage({
           title: article.title,
           excerpt: article.excerpt,
           metaDescription: article.meta_description,
@@ -1532,7 +1499,7 @@ export async function generateArticle(
     ...article.inline_image_prompts.map(async (p, i) => {
       try {
         const sectionContext = extractSectionForMarker(article.markdown_body, i + 1);
-        const bytes = await generateInlineImage(openai, p.prompt, typedSite.niche, {
+        const bytes = await generateInlineImage(p.prompt, typedSite.niche, {
           kind: p.kind,
           labels: p.labels,
           sectionContext,

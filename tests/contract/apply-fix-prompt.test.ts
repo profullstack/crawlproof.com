@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  APPLY_FIX_MODEL,
+  applyFix,
+  APPLY_FIX_PAUSED,
   buildApplyFixUserPrompt,
 } from "@/lib/github/apply-fix";
 
@@ -14,8 +15,9 @@ const finding = {
 };
 
 describe("apply-fix prompt", () => {
-  it("uses Opus 4.8 for PR fix generation", () => {
-    expect(APPLY_FIX_MODEL).toBe("claude-opus-4-8");
+  it("is paused: refuses without touching the repo", async () => {
+    const input = { token: "t", owner: "acme", repo: "site", finding, targetUrl: "https://example.com" };
+    await expect(applyFix(input)).rejects.toThrow(APPLY_FIX_PAUSED);
   });
 
   it("includes optional user PR guidance when provided", () => {
@@ -32,7 +34,7 @@ describe("apply-fix prompt", () => {
         "use Profullstack.com, Profullstack, Inc. for all company references",
     });
 
-    expect(prompt).toContain("You are Claude Opus 4.8");
+    expect(prompt).toContain("You are CrawlProof's automated GitHub PR fixer");
     expect(prompt).toContain("- Target site: https://example.com");
     expect(prompt).toContain("- Project ID: project-123");
     expect(prompt).toContain("- Audit ID: audit-456");
@@ -78,7 +80,7 @@ describe("apply-fix prompt", () => {
       prompt: "   ",
     });
 
-    expect(prompt).toContain("You are Claude Opus 4.8");
+    expect(prompt).toContain("You are CrawlProof's automated GitHub PR fixer");
     expect(prompt).toContain("- Check key: schema.organization");
   });
 });

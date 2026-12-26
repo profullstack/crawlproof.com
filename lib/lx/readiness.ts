@@ -10,15 +10,14 @@
 // its env can be misconfigured even if the app's looks fine.
 
 import { env } from "@/lib/env";
-import { backendAiTextProviderLabel, hasBackendAiTextProvider } from "@/lib/lx/backendAi";
+import { c0mputeEnabled } from "@/lib/lx/backendAi";
 
 const PROBE_TIMEOUT_MS = 2000;
 
 export type ReadinessIssue = {
   key:
     | "worker"
-    | "openai"
-    | "anthropic"
+    | "ai"
     | "dataforseo"
     | "cron";
   blocks: string[]; // human-readable list of actions that won't work
@@ -59,21 +58,10 @@ export async function checkAutoblogReadiness(): Promise<{
       ],
     });
   }
-  if (!env.openaiApiKey) {
+  if (!c0mputeEnabled()) {
     issues.push({
-      key: "openai",
-      blocks: ["Sitemap embeddings", "Article featured image"],
-    });
-  }
-  if (
-    !hasBackendAiTextProvider({
-      anthropicApiKey: env.anthropicApiKey,
-      openaiApiKey: env.openaiApiKey,
-    })
-  ) {
-    issues.push({
-      key: "anthropic",
-      blocks: ["Article body generation"],
+      key: "ai",
+      blocks: ["Article body generation", "Article featured image"],
     });
   }
   if (!env.dataforseoLogin || !env.dataforseoPassword) {
@@ -96,10 +84,8 @@ export function readinessLabel(key: ReadinessIssue["key"]): string {
   switch (key) {
     case "worker":
       return "Worker unreachable";
-    case "openai":
-      return "OPENAI_API_KEY not set";
-    case "anthropic":
-      return `${backendAiTextProviderLabel()} text provider not set`;
+    case "ai":
+      return "AI is off (C0MPUTE_DISABLED)";
     case "dataforseo":
       return "DATAFORSEO_LOGIN / DATAFORSEO_PASSWORD not set";
     case "cron":

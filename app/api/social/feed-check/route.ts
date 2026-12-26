@@ -1,18 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { serviceClient } from "@/lib/supabase/service";
 import { processProjectSocialFeed } from "@/lib/sp/feedAutopost";
-import Anthropic from "@anthropic-ai/sdk";
-import OpenAI from "openai";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-const anthropicSdk = process.env.ANTHROPIC_API_KEY
-  ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
-  : null;
-const openaiSdk = process.env.OPENAI_API_KEY
-  ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-  : null;
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -55,7 +47,7 @@ export async function GET(req: Request) {
   (async () => {
     try {
       const result = await processProjectSocialFeed(serviceClient(), projectId, {
-        clients: { anthropic: anthropicSdk, openai: openaiSdk },
+        clients: { anthropic: null, openai: null },
         onProgress: (msg) => send("status", { message: msg }),
       });
       send("done", result);

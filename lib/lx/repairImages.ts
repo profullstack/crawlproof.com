@@ -1,14 +1,7 @@
 // Backfill images onto posts that published without them.
 //
-// Image generation is the one step of the article pipeline with no second
-// provider: the text falls back openai -> anthropic, but gpt-image-2 is the
-// only thing that draws. Every image call is therefore best-effort, wrapped
-// in a try/catch that warns and carries on, because losing an illustration
-// is not worth losing the article. The cost of that trade only showed up in
-// August 2026: OpenAI's quota lapsed for a few days, every post in the
-// window published with a null hero and no inline art, and because the
-// failure was a console.warn on a worker nobody read, the first report came
-// from someone looking at the blog.
+// Every image call is best-effort, because losing an illustration is not worth
+// losing the article: a post can publish with a null hero and no inline art.
 //
 // This closes the loop. A post that lost its images keeps enough state to
 // get them back — the hero prompt is derived entirely from columns we
@@ -17,12 +10,10 @@
 // as long as the row exists, and a transient outage becomes a delay rather
 // than a permanent hole.
 //
-// Deliberately small per pass: four "high" 1536x1024 images is real money
-// and ~60s of wall clock, so the sweep takes a couple of articles at a time
-// and lets the next tick pick up the rest.
+// Deliberately small per pass: c0mpute draws a picture in minutes, on workers
+// the whole network shares.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type OpenAI from "openai";
 import { markdownToHtml } from "../markdown";
 import {
   generateImage,
@@ -64,7 +55,6 @@ type ArticleRow = {
 
 export async function repairMissingArticleImages(
   supabase: SupabaseClient<any>,
-  openai: OpenAI,
   opts: { limit?: number; siteId?: string; now?: Date } = {},
 ): Promise<ImageRepairResult> {
   const limit = opts.limit ?? 2;
@@ -112,7 +102,7 @@ export async function repairMissingArticleImages(
     // what the original run would have produced.
     if (!heroUrl) {
       try {
-        const bytes = await generateImage(openai, {
+        const bytes = await generateImage({
           title: row.title,
           excerpt: row.excerpt,
           metaDescription: row.meta_description,
@@ -141,7 +131,7 @@ export async function repairMissingArticleImages(
     const pending = parsePendingInlineMarkers(markdown);
     for (const spec of pending) {
       try {
-        const bytes = await generateInlineImage(openai, spec.prompt, site?.niche ?? null, {
+        const bytes = await generateInlineImage(spec.prompt, site?.niche ?? null, {
           kind: spec.kind,
         });
         if (!bytes) continue;

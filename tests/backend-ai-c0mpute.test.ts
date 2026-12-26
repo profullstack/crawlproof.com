@@ -20,7 +20,7 @@ vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
 
 const { generateStructuredOutput, hasBackendAiTextProvider } = await import("@/lib/lx/backendAi");
 
-describe("backend AI routes through c0mpute first", () => {
+describe("backend AI runs on c0mpute only", () => {
   it("counts c0mpute as a provider with no paid key", () => {
     expect(hasBackendAiTextProvider({})).toBe(true);
   });
@@ -46,5 +46,43 @@ describe("backend AI routes through c0mpute first", () => {
     expect(paid.responses.create).not.toHaveBeenCalled();
     expect(paid.messages.stream).not.toHaveBeenCalled();
     expect(calls.some((u) => u.includes("/api/chat/stream/j1"))).toBe(true);
+  });
+
+  it("fails when c0mpute fails, with paid clients right there", async () => {
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 503 }));
+    vi.resetModules();
+    const fresh = await import("@/lib/lx/backendAi");
+    const paid = { responses: { create: vi.fn() }, messages: { stream: vi.fn() } };
+    await expect(
+      fresh.generateStructuredOutput({
+        name: "ad",
+        schema: z.object({ headline: z.string() }),
+        system: "s",
+        user: "u",
+        maxTokens: 100,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        openai: paid as any,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        anthropic: paid as any,
+      }),
+    ).rejects.toThrow("Backend AI generation failed");
+    expect(paid.responses.create).not.toHaveBeenCalled();
+    expect(paid.messages.stream).not.toHaveBeenCalled();
+  });
+});
+
+describe("c0mpute pictures", () => {
+  it("polls through pending and a restart, and gives the network's reason on failure", async () => {
+    const { c0mputeImage } = await import("@/lib/ai/c0mputeImage");
+    const steps = [
+      Response.json({ id: "j" }, { status: 202 }),
+      Response.json({ status: "pending" }, { status: 202 }),
+      new Response("<html>", { status: 503, headers: { "content-type": "text/html" } }),
+      new Response("png", { headers: { "content-type": "image/png" } }),
+    ];
+    const fetchImpl = (async () => steps.shift()!) as unknown as typeof fetch;
+    expect((await c0mputeImage("a fox", { fetchImpl, pollMs: 1 })).toString()).toBe("png");
+    const refused = (async () => Response.json({ error: "daily limit" }, { status: 429 })) as unknown as typeof fetch;
+    await expect(c0mputeImage("a fox", { fetchImpl: refused, pollMs: 1 })).rejects.toThrow("daily limit");
   });
 });

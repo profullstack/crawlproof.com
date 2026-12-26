@@ -1,5 +1,3 @@
-import Anthropic from "@anthropic-ai/sdk";
-import OpenAI from "openai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 // The SDK zod helper needs v4 schemas (z.toJSONSchema). Mirrors brandProfileFetch.
 import { z } from "zod/v4";
@@ -7,7 +5,7 @@ import { env } from "@/lib/env";
 import { generateStructuredOutput } from "@/lib/lx/backendAi";
 import { extractSiteBrand, type SiteBrand } from "./brand";
 import { resolveAdHeroImage } from "./heroImage";
-import { agentProviderLabel, paidHeroImagesAllowed, PAGE_COPY_PROVIDER } from "./agent";
+import { agentProviderLabel, PAGE_COPY_PROVIDER } from "./agent";
 import { renderCreativeText, renderTerminalHtml } from "./terminal";
 import { renderFeedHtml } from "./feeditem";
 import { NO_MEDIA, type AdMediaKind, type MediaAssets } from "./media";
@@ -64,8 +62,6 @@ export type { AdCreative, AdFormatId };
 // from the same copy set. Cheap, fast, and editable — no image-gen required.
 // Must be a model that supports structured outputs (output_config.format) —
 // Sonnet 4.6 does NOT, so its fallback silently fails "parse structured output".
-const CLAUDE_MODEL = "claude-sonnet-5";
-const OPENAI_MODEL = "gpt-5-mini";
 
 // 6- or 8-digit: the editor's alpha slider writes #rrggbbaa, and a creative
 // saved with a translucent wash must survive a regeneration round-trip.
@@ -444,7 +440,6 @@ export function cleanSummary(v: unknown, maxLen: number): string {
  */
 export async function generateAdSummary(
   rawUrl: string,
-  opts: { anthropic?: Anthropic | null; openai?: OpenAI | null } = {},
 ): Promise<{ summary: AdSummary; provider: string; title: string }> {
   const brand = await extractSiteBrand(rawUrl);
 
@@ -462,10 +457,6 @@ export async function generateAdSummary(
     };
   }
 
-  const anthropic =
-    opts.anthropic ?? (env.anthropicApiKey ? new Anthropic({ apiKey: env.anthropicApiKey }) : null);
-  const openai =
-    opts.openai ?? (env.openaiApiKey ? new OpenAI({ apiKey: env.openaiApiKey }) : null);
 
   const { provider, output } = await generateStructuredOutput<{
     summaryShort: string;
@@ -478,11 +469,6 @@ export async function generateAdSummary(
     ),
     user: buildUserPrompt(brand),
     maxTokens: 3000,
-    anthropicModel: CLAUDE_MODEL,
-    openaiModel: OPENAI_MODEL,
-    anthropic,
-    openai,
-    anthropicEffort: "low",
   });
 
   const short = cleanSummary(output.summaryShort, 400);
@@ -566,8 +552,6 @@ export async function generateAdCreatives(
 }> {
   const brand = await extractSiteBrand(rawUrl);
 
-  const anthropic = env.anthropicApiKey ? new Anthropic({ apiKey: env.anthropicApiKey }) : null;
-  const openai = env.openaiApiKey ? new OpenAI({ apiKey: env.openaiApiKey }) : null;
 
   const copy = generateStructuredOutput<AdCopy>({
     name: "ad_copy",
@@ -583,11 +567,6 @@ export async function generateAdCreatives(
     // Reasoning models (gpt-5-mini) spend output budget on reasoning before the
     // structured copy, so keep generous headroom even though the copy is tiny.
     maxTokens: 3000,
-    anthropicModel: CLAUDE_MODEL,
-    openaiModel: OPENAI_MODEL,
-    anthropic,
-    openai,
-    anthropicEffort: "low",
   }).catch((err: unknown) => {
     if (!opts.pageCopyOnFailure) throw err;
     console.warn(`[ads] ${brand.domain}: using page copy: ${err instanceof Error ? err.message : String(err)}`);
@@ -595,20 +574,15 @@ export async function generateAdCreatives(
   });
   const { provider, output } = await copy;
 
-  // Hero image: the advertiser's og:image when it exists, else a gpt-image-2.5
-  // fallback (only when we have a Supabase client to host the upload). Best-
-  // effort — a failure just leaves the accent-tint background.
-  //
-  // The ad-generator-agent (./agent, on by default) keeps this off paid image
-  // generation: c0mpute has no live diffusion workers yet, so without an
-  // og:image the ad ships on its accent tint unless the operator opted into
-  // gpt-image with AD_GENERATOR_PAID_IMAGES=1.
+  // Hero image: the advertiser's og:image when it exists. Someone is waiting
+  // for this ad and a c0mpute picture takes minutes, so without an og:image the
+  // ad ships on its accent tint.
   let heroUrl: string | null = null;
   if (opts.supabase) {
     const hero = await resolveAdHeroImage({
       brand,
       copy: { headline: output.headline, body: output.body, bgColor: output.bgColor, accentColor: output.accentColor },
-      openai: paidHeroImagesAllowed() ? openai : null,
+      openai: null,
       supabase: opts.supabase,
     }).catch(() => null);
     heroUrl = hero?.url ?? null;

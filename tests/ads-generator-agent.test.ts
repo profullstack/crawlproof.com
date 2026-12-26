@@ -95,12 +95,6 @@ describe("agent switches", () => {
     expect(agent.adGeneratorAgentEnabled({ AD_GENERATOR_AGENT: "on" })).toBe(true);
   });
 
-  it("keeps paid hero images off unless opted in", () => {
-    expect(agent.paidHeroImagesAllowed({})).toBe(false);
-    expect(agent.paidHeroImagesAllowed({ AD_GENERATOR_PAID_IMAGES: "1" })).toBe(true);
-    expect(agent.paidHeroImagesAllowed({ AD_GENERATOR_AGENT: "off" })).toBe(true);
-  });
-
   it("narrates on c0mpute while on, ElevenLabs only when off", () => {
     expect(agent.narrationRoute({})).toBe("c0mpute");
     expect(agent.narrationRoute({ AD_GENERATOR_AGENT: "off" })).toBe("elevenlabs");
@@ -132,13 +126,6 @@ describe("copy and artwork", () => {
     ]);
     expect(hero.resolve).toHaveBeenCalledTimes(1);
     expect(hero.resolve.mock.calls[0][0].openai).toBeNull();
-  });
-
-  it("hands the hero step the paid client only with the opt-in", async () => {
-    process.env.OPENAI_API_KEY = "sk-test-not-used";
-    process.env.AD_GENERATOR_PAID_IMAGES = "1";
-    await generateAdCreatives("https://crawlproof.com", { supabase: {} as never });
-    expect(hero.resolve.mock.calls[0][0].openai).not.toBeNull();
   });
 });
 

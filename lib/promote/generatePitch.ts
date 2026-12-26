@@ -169,7 +169,7 @@ export async function generatePitch(
 
   if (!anthropic && !openai && !c0mputeEnabled()) {
     throw new Error(
-      "No AI provider configured (ANTHROPIC_API_KEY / OPENAI_API_KEY).",
+      "No AI provider configured (c0mpute is disabled).",
     );
   }
 
@@ -239,7 +239,7 @@ export async function generatePitch(
     title: postTitle,
     hashtags,
     provider: usedProvider,
-    model: usedProvider === "anthropic" ? RENDER_MODEL : (env.backendAiOpenaiModel ?? "gpt-4o-mini"),
+    model: "c0mpute",
   };
 }
 

@@ -1,20 +1,16 @@
-// AI replies for the chat plugin. c0mpute first (house rule), OpenAI and
-// Anthropic as alternating fallbacks. A visitor is waiting, so c0mpute gets a
-// short leash (CHAT_C0MPUTE_TIMEOUT_MS, default 30 s) instead of the 15 minutes
-// articles get; past that the paid fallback answers. The router is separate
-// from lib/lx/backendAi's so a slow article job cannot park c0mpute for chat.
+// AI replies for the chat plugin, on c0mpute and nothing else. A visitor is
+// waiting, so c0mpute gets a short leash (CHAT_C0MPUTE_TIMEOUT_MS, default 60 s)
+// instead of the 15 minutes articles get. The router is separate from
+// lib/lx/backendAi's so a slow article job cannot park c0mpute for chat.
 
 import {
   AiRouter,
-  AnthropicProvider,
   C0mputeProvider,
-  OpenAIProvider,
   type ChatMessage,
   type TextProvider,
 } from "@profullstack/ai-providers";
 import { recordAiSpend } from "@/lib/ai/spend";
 import { c0mputeEnabled } from "@/lib/lx/backendAi";
-import { env } from "@/lib/env";
 
 export type ChatTurn = { role: "visitor" | "ai" | "human" | "system"; body: string };
 
@@ -27,7 +23,7 @@ function chatRouter(): AiRouter {
     .split(",")
     .map((m) => m.trim())
     .filter(Boolean);
-  const timeoutMs = num(process.env.CHAT_C0MPUTE_TIMEOUT_MS) ?? 30_000;
+  const timeoutMs = num(process.env.CHAT_C0MPUTE_TIMEOUT_MS) ?? 60_000;
   const primary: TextProvider[] = c0mputeEnabled()
     ? [
         new C0mputeProvider({
@@ -35,26 +31,11 @@ function chatRouter(): AiRouter {
           baseUrl: process.env.C0MPUTE_URL,
           ...(models.length ? { models } : {}),
           timeoutMs,
-          stallMs: Math.min(timeoutMs, 20_000),
+          stallMs: Math.min(timeoutMs, 30_000),
         }),
       ]
     : [];
-  // CHAT_*_API_KEY lets chat have a paid fallback without switching one on
-  // for every other backend job (autoblog, ads) that reads the plain keys.
-  const openaiKey = process.env.CHAT_OPENAI_API_KEY || env.openaiApiKey;
-  const anthropicKey = process.env.CHAT_ANTHROPIC_API_KEY || env.anthropicApiKey;
-  const fallback: TextProvider[] = [];
-  if (openaiKey) fallback.push(new OpenAIProvider({ apiKey: openaiKey, timeoutMs: 30_000 }));
-  if (anthropicKey) {
-    fallback.push(
-      new AnthropicProvider({
-        apiKey: anthropicKey,
-        timeoutMs: 30_000,
-        ...(process.env.CHAT_ANTHROPIC_MODEL ? { model: process.env.CHAT_ANTHROPIC_MODEL } : {}),
-      }),
-    );
-  }
-  router = new AiRouter({ primary, fallback });
+  router = new AiRouter({ primary, fallback: [] });
   return router;
 }
 
@@ -109,8 +90,8 @@ export async function generateChatReply(
     feature: "chat_reply",
   });
   void recordAiSpend({
-    provider: res.provider as "c0mpute" | "openai" | "anthropic",
-    model: res.provider === "c0mpute" ? `c0mpute/${res.model}` : res.model,
+    provider: "c0mpute",
+    model: `c0mpute/${res.model}`,
     feature: "chat_reply",
     inputTokens: res.usage?.inputTokens ?? 0,
     outputTokens: res.usage?.outputTokens ?? 0,

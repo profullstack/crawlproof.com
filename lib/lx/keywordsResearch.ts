@@ -19,8 +19,7 @@
 // Spend ledger: every DataForSEO call writes a row to lx_dataforseo_usage.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type Anthropic from "@anthropic-ai/sdk";
-import type OpenAI from "openai";
+import { c0mputeEnabled } from "./backendAi";
 import {
   flattenBuyerJourneyKeywords,
   generateBuyerJourneyKeywordOpportunities,
@@ -293,9 +292,6 @@ export async function researchKeywords(
   deps: {
     supabase: SupabaseClient<any>;
     dfs: DataForSeoClient;
-    openai?: OpenAI | null;
-    anthropic?: Anthropic | null;
-    backendAiProvider?: string;
   },
 ): Promise<KeywordResearchResult> {
   const { supabase, dfs } = deps;
@@ -416,15 +412,10 @@ export async function researchKeywords(
   }
 
   // Source 2 — the buyer-journey model, now seeded with every subject.
-  if (deps.openai || deps.anthropic) {
+  if (c0mputeEnabled()) {
     try {
       const buyerJourney = await generateBuyerJourneyKeywordOpportunities(
         buildBuyerJourneyInput(site, masters, modifiers),
-        {
-          openai: deps.openai,
-          anthropic: deps.anthropic,
-          backendAiProvider: deps.backendAiProvider,
-        },
       );
       const flattened = flattenBuyerJourneyKeywords(
         buyerJourney.output,
