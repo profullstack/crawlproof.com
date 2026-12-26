@@ -606,43 +606,6 @@ async function findPriorArticles(
   }));
 }
 
-// Generate a thematic inline image. Same style guardrails as the hero
-// image, but the prompt describes a specific section topic rather than
-// the article as a whole.
-// Shared art-direction across hero + concept-mode inline images.
-//
-// Previously this said "macro photo of an anodized-aluminum sculpture"
-// which is exactly why output looked like cold geometric shapes — the
-// model was doing what it was told. New direction is engagement-first:
-// scroll-stopping editorial photography that could ship as a magazine
-// cover or a Twitter share card, with concrete subject matter (people
-// at work, dramatic scenes, expressive moments) instead of abstract
-// metallic objects. Mix subjects across articles so the blog index
-// doesn't feel like one repeated style.
-// Inline "concept" section images keep the photojournalistic tactile-metaphor
-// look. The hero no longer forces this — its subject comes from the post
-// content + the project's chosen banner style instead, so projects stop
-// looking identical.
-const INLINE_CONCEPT_DIRECTION = [
-  "Style benchmark: a Time Magazine / National Geographic / Bloomberg Businessweek / The Verge feature-cover photograph. Editorial photojournalism, not abstract digital art. Should feel like a published photograph, not a render.",
-  "Subject: pick the most cinematic option that fits the topic — a person at work with the topic visible in their environment (engineer at a screen, operator in a control room, hands on a keyboard with code reflected in glasses, a researcher at a whiteboard); OR a dramatic scene that evokes the topic (a server room glowing in low light, a city at dusk seen through a window, a single object spotlit on a desk surrounded by cluttered notes); OR a close-up of a real-world workspace artifact (open laptop, well-worn notebook, coffee-ringed printout, glowing terminal). Vary across articles. Faces and hands are welcome — they drive engagement.",
-];
-
-const SHARED_ART_DIRECTION = [
-  // Lighting: cinematic but believable.
-  "Lighting: cinematic chiaroscuro — one strong directional light source (window, monitor glow, desk lamp) with deep falloff into shadow, plus a subtle warm or cool fill. Mood is contemplative-intense, not corporate-bright. Volumetric light particles welcome.",
-  // Palette: richer and varied per piece.
-  "Palette: pick ONE coherent palette per image and commit to it — options include teal+amber (Hollywood thriller), emerald+ink (technical noir), cyan+vermilion (cyberpunk editorial), warm sepia+ember (archive-document feel), or cold blue+single accent (datacenter twilight). Avoid pastel washes and avoid pure black backgrounds; mid-tones with bright highlights are the goal.",
-  // Texture: real-world grit.
-  "Texture: real-world imperfection — fingerprints on screens, dust in light shafts, paper grain, fabric fibers, skin pores, lens flare, mild film grain. The viewer should feel they could touch the surfaces.",
-  // Composition: cinematic.
-  "Composition: cinematic 3:2, rule-of-thirds with a clear single subject of focus and one or two supporting depth layers. Off-center compositions. Strong foreground/background separation via depth of field. Negative space used intentionally, not as a default.",
-  // Optics: editorial portraiture not macro abstract.
-  "Optics: 35mm or 50mm prime, f/1.8–f/2.8, shallow depth of field, gentle bokeh, slight lens vignetting. Not over-sharpened — film-like microcontrast.",
-  // Hard NOs (kept tight).
-  "Strictly NO: typography or UI mockups in the foreground, no logos, no chart-with-labels overlays, no generic abstract gradient blobs, no AI-art clichés (perfectly symmetric robots, melting clocks, glowing brains), no stock-photo handshake shots, no cliché 'man in suit pointing at hologram' compositions. Text-free pixels — the surrounding article copy provides the headline.",
-];
-
 // Pull the section that contains the Nth inline-image marker out of
 // the article body. Walk backward from the marker to the nearest H2,
 // then forward to the next H2 (or EOF), then strip markdown noise so
@@ -710,132 +673,14 @@ function cleanSectionMarkdown(section: string, heading: string): string {
   return `Section heading: "${heading}"\n\n${s}`;
 }
 
-// Visual-design language shared across all infographic-style inline
-// images. Keeps charts/flows/comparisons/checklists feeling like they
-// came from the same magazine even when the text model wrote each prompt
-// independently. Different from SHARED_ART_DIRECTION (which is for
-// "concept" mode + the hero) — that one explicitly forbids text;
-// this one explicitly permits it.
-const INFOGRAPHIC_ART_DIRECTION = [
-  "Style: clean editorial infographic — the kind you'd see in a Bloomberg, Stripe Press, or Information is Beautiful piece. NOT a 3D render, NOT a slide template, NOT clip-art.",
-  "Surface: matte off-white paper background (#F2EFE8-ish) with one charcoal accent (#1A1F26) and ONE saturated highlight color picked from {electric cyan, deep emerald, warm amber, vermilion} — pick one and stick to it for the whole figure.",
-  "Typography: legible sans-serif (Inter / SF Pro feel), tight tracking, NO ALL-CAPS body text, generous whitespace. Labels short and unambiguous. Numbers rendered cleanly.",
-  "Lines: 1.5–2px strokes, no drop shadows, no gradient fills unless explicitly part of a data series. Rounded corners on shape primitives.",
-  "Layout: 3:2 aspect, asymmetric balance, single clear visual hierarchy. Title-free — the surrounding article copy provides the headline.",
-  "Strictly NO photographic textures, NO 3D bevels, NO gradients on backgrounds, NO emoji, NO stock-icon people, NO faux-handwriting fonts, NO drop-shadows on text.",
-];
-
-function buildInlineImagePrompt(
-  spec: {
-    prompt: string;
-    kind: string;
-    labels: string[];
-    sectionContext?: string;
-  },
-  nicheHint: string | null,
-): string {
-  const labels = (spec.labels ?? []).map((l) => l.trim()).filter(Boolean);
-  const labelClause = labels.length > 0
-    ? `Render these exact short text labels — spell them precisely, do not paraphrase: ${labels.map((l) => `"${l}"`).join(", ")}.`
-    : "";
-  const niche = nicheHint ? `Subject area: ${nicheHint}.` : "";
-  // Source-of-truth section text — the image model reads it for actual
-  // numbers / labels / list items instead of inventing plausible ones.
-  // For "concept" we don't pass section context: that mode is a tactile
-  // metaphor, not a literal depiction.
-  const sectionClause = spec.sectionContext && spec.kind !== "concept"
-    ? `Source content from the article section this figure illustrates — pull labels, numbers, list items, and ordering from this prose, do NOT invent your own:\n${spec.sectionContext}`
-    : "";
-
-  switch (spec.kind) {
-    case "chart": {
-      return [
-        "Editorial bar-chart infographic for a long-form technical article.",
-        `Topic: ${spec.prompt}.`,
-        niche,
-        sectionClause,
-        "Render a simple 3–5 segment vertical bar chart (or horizontal if it fits the labels better). Each bar has a clear short label beneath/beside it and one rendered numeric value on or above the bar (percentages OK). Use values from the section content above when present; otherwise plausible illustrative numbers.",
-        labelClause,
-        "One bar should be visually emphasized in the accent color; the rest in charcoal.",
-        ...INFOGRAPHIC_ART_DIRECTION,
-      ]
-        .filter(Boolean)
-        .join(" ");
-    }
-    case "flow": {
-      return [
-        "Editorial process-flow diagram for a long-form technical article.",
-        `Topic: ${spec.prompt}.`,
-        niche,
-        sectionClause,
-        "Render a left-to-right (or top-to-bottom if labels are long) sequence of 3–5 rounded-rectangle nodes connected by single arrows. Each node contains one short label drawn from the section content above (or the labels list). The final node is the outcome and is emphasized in the accent color.",
-        labelClause,
-        ...INFOGRAPHIC_ART_DIRECTION,
-      ]
-        .filter(Boolean)
-        .join(" ");
-    }
-    case "comparison": {
-      return [
-        "Editorial side-by-side comparison panel for a long-form technical article.",
-        `Topic: ${spec.prompt}.`,
-        niche,
-        sectionClause,
-        "Render exactly two vertical columns separated by a thin vertical divider. Each column has its label as the column header and 3–4 short bullet-style items below — pulled from the comparison points in the section content above when possible. One icon glyph (geometric primitive, NOT emoji) next to each item. The 'good' / 'after' / 'right' column gets the accent color; the other is charcoal.",
-        labelClause,
-        ...INFOGRAPHIC_ART_DIRECTION,
-      ]
-        .filter(Boolean)
-        .join(" ");
-    }
-    case "checklist": {
-      return [
-        "Editorial visual checklist for a long-form technical article.",
-        `Topic: ${spec.prompt}.`,
-        niche,
-        sectionClause,
-        "Render a stacked vertical list of 3–6 items drawn from the actionable items in the section content above (or the labels list), each prefixed with a small filled square in the accent color. Items aligned left, generous line height. No screenshot framing.",
-        labelClause,
-        ...INFOGRAPHIC_ART_DIRECTION,
-      ]
-        .filter(Boolean)
-        .join(" ");
-    }
-    case "concept":
-    default: {
-      // Legacy tactile-metaphor path. Used when the section is
-      // atmospheric and there's nothing structural to visualize.
-      return [
-        `Editorial section image for a long-form technical SEO article.`,
-        `Concept to evoke (do NOT depict literally — find a tactile metaphor): ${spec.prompt}.`,
-        niche,
-        ...INLINE_CONCEPT_DIRECTION,
-        ...SHARED_ART_DIRECTION,
-        "Slightly more subdued than a hero — a chapter divider, not the cover. 3:2 aspect.",
-      ]
-        .filter(Boolean)
-        .join(" ");
-    }
-  }
-}
-
 export async function generateInlineImage(
   promptText: string,
   nicheHint: string | null,
-  opts: { kind?: string; labels?: string[]; sectionContext?: string } = {},
+  _opts: { kind?: string; labels?: string[]; sectionContext?: string } = {},
 ): Promise<Buffer | null> {
-  // c0mpute's image model cannot letter a chart or a diagram, so every kind is
-  // drawn as the text-free illustration rather than published with garbled labels.
-  const prompt = buildInlineImagePrompt(
-    {
-      prompt: promptText,
-      kind: "concept",
-      labels: opts.labels ?? [],
-      sectionContext: opts.sectionContext,
-    },
-    nicheHint,
-  );
-  return c0mputeImage(prompt);
+  // Every kind is drawn as an illustration: c0mpute's image model cannot letter
+  // a chart or a diagram, and garbled labels are worse than none.
+  return drawIdea("concept", [promptText, nicheHint]);
 }
 
 export type BannerStyle = "editorial" | "hype" | "concept" | "tech" | "bold_type";
@@ -889,65 +734,68 @@ export type HeroImageMeta = {
   style?: BannerStyle | null;
 };
 
-// Per-style art direction. Every style anchors on the SAME post content
-// (built below); this only changes the visual treatment so projects don't
-// all look identical. Shared rules: cinematic, text-free, single focal
-// subject, reads at thumbnail size.
-const STYLE_DIRECTION: Record<BannerStyle, string> = {
+// How each style is drawn. Written for a small image model, which draws what a
+// prompt names even after "no": so these name objects and light only, and never
+// mention words, people, screens, banners or articles.
+const PICTURE_STYLE: Record<BannerStyle, string> = {
   editorial:
-    "Treatment: cinematic editorial cover PHOTOGRAPH (Time / National Geographic / The Verge feature). A real-feeling moment that depicts the topic — a charged scene, a dramatic object lit in context, or a person genuinely doing the thing the article is about. Chiaroscuro lighting, one committed color palette, film-like microcontrast, real-world texture. Looks shot, not rendered.",
+    "Cinematic still life photograph of real physical objects, dramatic side light, deep shadows, one rich colour palette, shallow depth of field, film grain",
   hype:
-    "Treatment: bold MARKETING AD CREATIVE / product-launch key art — like a premium paid-social ad or a SaaS landing-page hero. Build the composition around a single bold SYMBOLIC OBJECT or stylized representation of the topic (a glowing product-like artifact, an abstract-but-meaningful icon-as-3D-object, dramatic shapes), floating or spotlit as the hero element. High-contrast, saturated, big confident color blocks, dynamic diagonal energy, rim light and glow, sense of motion and momentum. ABSOLUTELY NO people sitting at desks, laptops, monitors, keyboards, or office scenes — the hero is the concept/product itself, not a person working. Premium and exciting, never cheesy stock photography.",
+    "Bold product photograph of one glossy sculptural object floating in a spotlight, saturated colours, strong diagonal energy, rim light and glow",
   concept:
-    "Treatment: clean CONCEPT ILLUSTRATION — a single clear visual metaphor for the article's core idea, rendered in a modern flat/vector editorial style with depth and a tight palette. The metaphor must come from the post's actual subject, not generic tech doodles.",
+    "Clean flat vector illustration of a single clear visual metaphor, simple shapes, soft depth, a tight palette of three colours",
   tech:
-    "Treatment: sleek 3D / ISOMETRIC render of the concrete objects, systems, or flow the article is about (devices, pipelines, networks, structures depicted literally as polished 3D forms). Studio lighting, soft shadows, glossy/matte material contrast, one accent color. Modern SaaS hero-render aesthetic.",
+    "Isometric 3D render of small polished machines and blocks connected together, studio light, soft shadows, matte and glass materials, one accent colour",
   bold_type:
-    "Treatment: striking MINIMAL composition built around the single key motif of the topic — one bold symbolic object or shape, generous negative space, dramatic lighting, one strong accent color against a restrained background. Graphic and confident.",
+    "Minimal photograph of one symbolic object on a plain coloured background, generous empty space, dramatic light, one strong accent colour",
 };
+
+const PictureObjects = z.object({ objects: z.array(z.string()) });
+
+// Things that would bring words, screens or people into the picture.
+const NOT_A_PROP =
+  /\b(text|words?|letters?|sign|label|title|page|paper|note|book|newspaper|poster|screen|monitor|laptop|computer|phone|keyboard|person|people|man|woman|hands?|logo|chart|diagram)s?\b/i;
+
+/** The usable objects in a model's answer: short, plain, and nothing that carries words or people. */
+export function pictureProps(objects: string[]): string[] {
+  return objects
+    .map((o) => o.replace(/["“”]/g, "").replace(/\s+/g, " ").trim())
+    .filter((o) => o.length > 2 && o.length <= 80 && !NOT_A_PROP.test(o))
+    .slice(0, 3);
+}
+
+/** A picture prompt: the treatment, then the objects in it. */
+export function picturePrompt(style: BannerStyle, props: string[]): string {
+  return `${PICTURE_STYLE[style]}. In the scene: ${props.join(", ")}. The scene fills the whole frame, edge to edge.`;
+}
+
+/**
+ * Draws a picture for an idea. Given the idea itself, the image model prints the
+ * sentence on a sheet of paper; so the text model first names objects that stand
+ * for it, and the image model is only told about those.
+ */
+async function drawIdea(style: BannerStyle, idea: Array<string | null | undefined>): Promise<Buffer> {
+  const { output } = await generateStructuredOutput({
+    name: "picture_objects",
+    schema: PictureObjects,
+    system:
+      "You pick props for a still life photograph. Reply with JSON only. Each object is a physical thing described in 3 to 8 plain words, with its material or colour. Never pick paper, books, signs, screens, computers, phones or people.",
+    user: `Name 3 physical objects that together symbolise this idea: ${idea.filter(Boolean).join("; ").slice(0, 500)}`,
+    maxTokens: 200,
+  });
+  const props = pictureProps(output.objects);
+  if (props.length === 0) throw new Error("no usable objects for the picture");
+  return c0mputeImage(picturePrompt(style, props));
+}
 
 export async function generateImage(
   meta: HeroImageMeta,
 ): Promise<Buffer | null> {
-  // Hero image. The thumbnail on /blog AND the OG card on every share —
-  // it has to stop a scroll on a phone AND actually depict THIS post.
-  //
-  // We feed the model the real article metadata (title, lede, tags,
-  // niche) so the image is about the content, then apply the project's
-  // chosen visual treatment. Without the lede, gpt-image-2 collapses
-  // every abstract title into the same generic render.
-  const style: BannerStyle = meta.style ?? "editorial";
+  // Hero image. The thumbnail on /blog and the card on every share. The lede
+  // says what the post is about better than a headline does.
   const lede = (meta.excerpt || meta.metaDescription || "").trim();
-  const tagList = (meta.tags ?? [])
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .slice(0, 6);
-  const audienceList = (meta.audiences ?? [])
-    .map((a) => a.trim())
-    .filter(Boolean)
-    .slice(0, 3);
-  const prompt = [
-    // Content FIRST — the image must depict this specific post.
-    `Create a hero banner image that visually depicts the subject of this article. Title: "${meta.title}".`,
-    lede ? `What it's actually about: ${lede}` : "",
-    tagList.length > 0 ? `Key concepts to depict: ${tagList.join(", ")}.` : "",
-    meta.niche ? `Subject area: ${meta.niche}.` : "",
-    "The image MUST be recognizably about this topic — a viewer should glance at it and understand what the article covers.",
-    "HARD CONSTRAINT: do NOT show a person sitting at a computer, laptop, desk, monitors, or a generic office — this cliché is banned even for software / AI / SEO / publishing topics. Depict the actual subject matter through objects, environments, systems, or bold concept visuals instead.",
-    audienceList.length > 0
-      ? `Audience: ${audienceList.join("; ")}. Any people shown should plausibly belong to it.`
-      : "",
-    meta.brand
-      ? `Publication: ${meta.brand}.`
-      : "",
-    // Visual treatment SECOND — varies per project, keeps the family look.
-    STYLE_DIRECTION[style],
-    ...SHARED_ART_DIRECTION,
-    "Cinematic 3:2 aspect. Single-image composition with one clear focal subject; never a collage. Text-free (no words, labels, or logos). Must read well as a 320×213px social-card thumbnail.",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  return c0mputeImage(prompt);
+  const tags = (meta.tags ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 4).join(", ");
+  return drawIdea(meta.style ?? "editorial", [meta.title, lede, tags, meta.niche]);
 }
 
 export async function uploadImage(
@@ -1200,15 +1048,6 @@ export async function generateArticle(
   }
 
   // Find internal links.
-  const queryText = [
-    keyword.keyword,
-    typedSite.description,
-    typedSite.target_audiences.length
-      ? `Audiences: ${typedSite.target_audiences.join(", ")}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(". ");
   // c0mpute serves no embeddings, so there are no vector-matched internal
   // links; the other candidate sources below still apply.
   const queryEmbedding: number[] = [];
