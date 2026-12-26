@@ -86,3 +86,16 @@ describe("c0mpute pictures", () => {
     await expect(c0mputeImage("a fox", { fetchImpl: refused, pollMs: 1 })).rejects.toThrow("daily limit");
   });
 });
+
+describe("picture prompts", () => {
+  it("keep only objects that bring no words, screens or people into the picture", async () => {
+    const { BANNER_STYLES, picturePrompt, pictureProps } = await import("@/lib/lx/articleGen");
+    const props = pictureProps(["a small brass key", "an open laptop", 'a sign saying "Backups"', "two people", "a sealed glass jar"]);
+    expect(props).toEqual(["a small brass key", "a sealed glass jar"]);
+    for (const { id } of BANNER_STYLES) {
+      const prompt = picturePrompt(id, props);
+      expect(prompt).toContain("a small brass key, a sealed glass jar");
+      expect(prompt).not.toMatch(/["“”]|\b(no|not|never|title|text|banner|article|laptop|screen|person|people)\b/i);
+    }
+  });
+});
