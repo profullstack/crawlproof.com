@@ -51,9 +51,9 @@ describe("ENGINES catalog", () => {
     expect(DEFAULT_PROJECT_ENGINES).toEqual(["rule", "dns"]);
   });
 
-  it("every engine in the catalog is available", () => {
+  it("every engine is available except the retired Claude and OpenAI ones", () => {
     for (const e of ALL_ENGINES) {
-      expect(ENGINES[e].available).toBe(true);
+      expect(ENGINES[e].available).toBe(e !== "claude" && e !== "openai");
     }
   });
 });
@@ -69,7 +69,7 @@ describe("engineCost / engineAvailable", () => {
   it("engineAvailable reflects the available flag", () => {
     expect(engineAvailable("rule")).toBe(true);
     expect(engineAvailable("dns")).toBe(true);
-    expect(engineAvailable("claude")).toBe(true);
+    expect(engineAvailable("claude")).toBe(false);
     expect(engineAvailable("kimi")).toBe(true);
   });
 });

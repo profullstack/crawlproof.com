@@ -109,10 +109,11 @@ export async function startAuditFromForm(input: {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const engines = normalizeEngines(input.engines, !!user);
-  const unavailable = engines.find((e) => !engineAvailable(e));
-  if (unavailable) {
-    return { ok: false, error: `${ENGINES[unavailable].label} isn't wired up yet.` };
+  // A project can still have a retired engine saved as a default: run the rest.
+  const requested = normalizeEngines(input.engines, !!user);
+  const engines = requested.filter((e) => engineAvailable(e));
+  if (engines.length === 0) {
+    return { ok: false, error: `${ENGINES[requested[0]!].label} is no longer offered. Pick another engine.` };
   }
   const cost = selectionCost(engines);
 
@@ -258,10 +259,11 @@ export async function runScanForProject(input: {
     return { ok: false, error: "You just audited this URL. Try again in 30 seconds." };
   }
 
-  const engines = normalizeEngines(input.engines, true);
-  const unavailable = engines.find((e) => !engineAvailable(e));
-  if (unavailable) {
-    return { ok: false, error: `${ENGINES[unavailable].label} isn't wired up yet.` };
+  // A project can still have a retired engine saved as a default: run the rest.
+  const requested = normalizeEngines(input.engines, true);
+  const engines = requested.filter((e) => engineAvailable(e));
+  if (engines.length === 0) {
+    return { ok: false, error: `${ENGINES[requested[0]!].label} is no longer offered. Pick another engine.` };
   }
 
   const cost = selectionCost(engines);

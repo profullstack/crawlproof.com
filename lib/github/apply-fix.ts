@@ -56,6 +56,10 @@ export interface ApplyFixResult {
 }
 
 // Hard limits keep worst-case cost bounded.
+/** Shown to the user, and nothing is charged: the fix agent writes to customers' repos and has no c0mpute version yet. */
+export const APPLY_FIX_PAUSED =
+  "Automatic code fixes are paused while we move them to our own AI network. You were not charged. The finding still has the steps to fix it by hand.";
+
 export const APPLY_FIX_MODEL = "claude-opus-4-8";
 export const APPLY_FIX_MODEL_LABEL = "Claude Opus 4.8";
 export const MAX_APPLY_FIX_PROMPT_LENGTH = 12_000;
@@ -404,7 +408,7 @@ export async function applyFix(input: ApplyFixInput): Promise<ApplyFixResult> {
   };
 
   if (!env.anthropicApiKey) {
-    throw new Error("ANTHROPIC_API_KEY not configured.");
+    throw new Error(APPLY_FIX_PAUSED);
   }
   await progress(`Reading repository metadata for ${input.owner}/${input.repo}…`);
   const client = new Anthropic({ apiKey: env.anthropicApiKey });

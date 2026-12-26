@@ -31,7 +31,7 @@ import OpenAI from "openai";
 // "Cannot read properties of undefined (reading 'def')" crash.
 import { z } from "zod/v4";
 import { env } from "../env";
-import { generateStructuredOutput } from "./backendAi";
+import { c0mputeEnabled, generateStructuredOutput } from "./backendAi";
 import { detectSitemapUrl } from "./sitemap";
 
 const FETCH_TIMEOUT_MS = 8000;
@@ -477,8 +477,8 @@ export async function enrichBlogProfile(
 
   const anthropicApiKey = deps?.anthropicApiKey ?? env.anthropicApiKey;
   const openaiApiKey = deps?.openaiApiKey ?? env.openaiApiKey;
-  if (!anthropicApiKey && !openaiApiKey) {
-    return { ok: false, error: "OPENAI_API_KEY or ANTHROPIC_API_KEY not set" };
+  if (!anthropicApiKey && !openaiApiKey && !c0mputeEnabled()) {
+    return { ok: false, error: "no AI provider configured (c0mpute is disabled)" };
   }
 
   const prompt = buildEnrichmentPrompt({ blogUrl: input.blogUrl, feed, excerpt });

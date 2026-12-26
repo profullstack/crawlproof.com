@@ -15,7 +15,9 @@ import {
   APPLY_FIX_MODEL_LABEL,
   applyFix,
   buildDefaultApplyFixPrompt,
+  APPLY_FIX_PAUSED,
 } from "@/lib/github/apply-fix";
+import { env } from "@/lib/env";
 import { getRepo } from "@/lib/github/repos";
 import { SCAN_CREDITS } from "@/lib/credits";
 
@@ -184,6 +186,8 @@ async function runApplyFixJob(args: {
   const progress = async (message: string) => {
     await onProgress?.(message);
   };
+  // Before anything is charged or written.
+  if (!env.anthropicApiKey) throw new RouteError(503, APPLY_FIX_PAUSED);
   const { audit, finding } = await loadApplyFixContext({
     projectId,
     userId,
