@@ -43,12 +43,6 @@ const snippet = `(function(){
     if (st.a && (now - st.a) < 180 * DAY) return;
     if (st.d && (now - st.d) < 7 * DAY) return;
 
-    function esc(v) {
-      return String(v == null ? '' : v)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
-
     function api(path) { return ORIGIN.replace(/\\/+$/, '') + path; }
 
     fetch(api('/api/tracker/v1/feedback?site=' + encodeURIComponent(siteId)), {
@@ -68,23 +62,16 @@ const snippet = `(function(){
         'box-shadow:0 12px 40px rgba(2,6,23,.22);font:14px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;' +
         'padding:16px 16px 14px;box-sizing:border-box';
 
-      var opts = '';
-      for (var i = 0; i < q.options.length; i++) {
-        var v = esc(q.options[i]);
-        opts += '<label class="cp-fb-opt" style="display:flex;align-items:center;gap:9px;margin:0 0 6px;padding:9px 11px;' +
-          'border:1px solid #e2e8f0;border-radius:9px;cursor:pointer">' +
-          '<input type="radio" name="cp_fb" value="' + v + '" style="margin:0;width:auto;accent-color:#4f46e5">' +
-          '<span>' + v + '</span></label>';
-      }
-      opts += '<label class="cp-fb-opt" style="display:flex;align-items:center;gap:9px;margin:0 0 6px;padding:9px 11px;' +
-        'border:1px solid #e2e8f0;border-radius:9px;cursor:pointer">' +
-        '<input type="radio" name="cp_fb" value="Other" style="margin:0;width:auto;accent-color:#4f46e5"><span>Other…</span></label>';
-
+      // Build from a STATIC skeleton (only literal HTML reaches innerHTML) and
+      // fill the dynamic bits with textContent / value / createElement. The
+      // question text is already from our own fixed pool, but keeping it off
+      // innerHTML means there is no HTML sink to reason about at all (CWE-79).
       wrap.innerHTML =
         '<button type="button" aria-label="Close" data-cp-close style="position:absolute;top:8px;right:10px;border:none;background:none;' +
           'font-size:18px;line-height:1;color:#94a3b8;cursor:pointer">&times;</button>' +
-        '<div style="font-weight:700;font-size:15px;margin:0 20px 10px 0;color:#0f172a">' + esc(q.prompt) + '</div>' +
-        '<form data-cp-form>' + opts +
+        '<div data-cp-title style="font-weight:700;font-size:15px;margin:0 20px 10px 0;color:#0f172a"></div>' +
+        '<form data-cp-form>' +
+          '<div data-cp-opts></div>' +
           '<input type="text" data-cp-other placeholder="Tell us more" maxlength="2000" style="display:none;width:100%;' +
             'margin:2px 0 6px;padding:9px 11px;border:1px solid #e2e8f0;border-radius:9px;font:inherit;box-sizing:border-box">' +
           '<input type="text" name="company" tabindex="-1" autocomplete="off" aria-hidden="true" ' +
@@ -94,6 +81,25 @@ const snippet = `(function(){
           '<span data-cp-msg style="margin-left:10px;color:#64748b;font-size:13px"></span></div>' +
         '</form>' +
         '<div style="margin-top:8px;font-size:11px;color:#94a3b8">Powered by CrawlProof</div>';
+
+      wrap.querySelector('[data-cp-title]').textContent = q.prompt;
+
+      var optsBox = wrap.querySelector('[data-cp-opts]');
+      function addOption(value, label) {
+        var lab = document.createElement('label');
+        lab.className = 'cp-fb-opt';
+        lab.style.cssText = 'display:flex;align-items:center;gap:9px;margin:0 0 6px;padding:9px 11px;' +
+          'border:1px solid #e2e8f0;border-radius:9px;cursor:pointer';
+        var input = document.createElement('input');
+        input.type = 'radio'; input.name = 'cp_fb'; input.value = value;
+        input.style.cssText = 'margin:0;width:auto;accent-color:#4f46e5';
+        var span = document.createElement('span');
+        span.textContent = label;
+        lab.appendChild(input); lab.appendChild(span);
+        optsBox.appendChild(lab);
+      }
+      for (var i = 0; i < q.options.length; i++) addOption(q.options[i], q.options[i]);
+      addOption('Other', 'Other\\u2026');
 
       document.body.appendChild(wrap);
 
