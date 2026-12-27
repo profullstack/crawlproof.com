@@ -57,7 +57,6 @@ import {
   type TrackerListItem,
 } from "@/components/charts/tracker-analytics";
 import {
-  BOTS_KEY,
   OTHER_KEY,
   PortfolioTrend,
   type PortfolioPoint,
@@ -198,17 +197,23 @@ export default async function PortfolioAnalyticsPage({
     citiesRes,
     devicesRes,
   ] = await Promise.all([
-    supabase.rpc("tracker_daily_series_multi", { p_projects: projectIds, days }),
+    // Every dimension RPC is scoped to human ("legitimate") traffic. Besides
+    // being what this view is about, it is what keeps the page inside the 8s
+    // statement_timeout: the kind filter is served by a (project_id, kind, day)
+    // index, so these no longer scan the bot rows that are ~88% of the event
+    // rollup. Bot/blocked volume is summarised on its own below, from
+    // tracker_project_totals. See migration 20261227190000.
+    supabase.rpc("tracker_daily_series_multi", { p_projects: projectIds, days, p_kind: "human" }),
     supabase.rpc("tracker_project_totals", { p_projects: projectIds, days }),
-    supabase.rpc("tracker_bucket_totals_multi", { p_projects: projectIds, days, lim: 10 }),
-    supabase.rpc("tracker_event_mix_multi", { p_projects: projectIds, days }),
-    supabase.rpc("tracker_top_pages_multi", { p_projects: projectIds, days, lim: 10 }),
-    supabase.rpc("tracker_top_referrers_multi", { p_projects: projectIds, days, lim: 10 }),
-    supabase.rpc("tracker_top_actions_multi", { p_projects: projectIds, days, lim: 10 }),
-    supabase.rpc("tracker_top_exit_pages_multi", { p_projects: projectIds, days, lim: 10 }),
-    supabase.rpc("tracker_top_countries_multi", { p_projects: projectIds, days, lim: 10 }),
-    supabase.rpc("tracker_top_cities_multi", { p_projects: projectIds, days, lim: 10 }),
-    supabase.rpc("tracker_device_totals_multi", { p_projects: projectIds, days }),
+    supabase.rpc("tracker_bucket_totals_multi", { p_projects: projectIds, days, lim: 10, p_kind: "human" }),
+    supabase.rpc("tracker_event_mix_multi", { p_projects: projectIds, days, p_kind: "human" }),
+    supabase.rpc("tracker_top_pages_multi", { p_projects: projectIds, days, lim: 10, p_kind: "human" }),
+    supabase.rpc("tracker_top_referrers_multi", { p_projects: projectIds, days, lim: 10, p_kind: "human" }),
+    supabase.rpc("tracker_top_actions_multi", { p_projects: projectIds, days, lim: 10, p_kind: "human" }),
+    supabase.rpc("tracker_top_exit_pages_multi", { p_projects: projectIds, days, lim: 10, p_kind: "human" }),
+    supabase.rpc("tracker_top_countries_multi", { p_projects: projectIds, days, lim: 10, p_kind: "human" }),
+    supabase.rpc("tracker_top_cities_multi", { p_projects: projectIds, days, lim: 10, p_kind: "human" }),
+    supabase.rpc("tracker_device_totals_multi", { p_projects: projectIds, days, p_kind: "human" }),
   ]);
 
   // Every panel below zero-fills on failure so one bad query cannot take the
@@ -353,8 +358,9 @@ export default async function PortfolioAnalyticsPage({
 
   // Stacked bands of human visits for the top properties; "Other" is the
   // exact remainder of the full-portfolio human series, so the stack always
-  // sums to the real human total. Bot crawls ride on top as one unstacked
-  // dashed line so a crawler storm stays visible without swamping the bands.
+  // sums to the real human total. Bot/blocked crawls are deliberately kept out
+  // of this chart and reported on their own below: they are a protection
+  // metric, not traffic, and mixing them in overstated the numbers.
   const banded = ranked.slice(0, CHART_BANDS).filter((r) => r.totals.humans > 0);
   const bandIds = banded.map((r) => r.project.id);
   const chartSeries: PortfolioSeries[] = banded.map((r) => ({
@@ -363,7 +369,6 @@ export default async function PortfolioAnalyticsPage({
   }));
   const hasOther = ranked.length > banded.length;
   if (hasOther) chartSeries.push({ key: OTHER_KEY, name: "Other properties" });
-  chartSeries.push({ key: BOTS_KEY, name: "Bot crawls (all properties)", kind: "overlay" });
 
   const chartData: PortfolioPoint[] = daily.map((point) => {
     const row: PortfolioPoint = { date: point.date };
@@ -374,7 +379,6 @@ export default async function PortfolioAnalyticsPage({
       bandedTotal += value;
     }
     if (hasOther) row[OTHER_KEY] = Math.max(0, point.humans - bandedTotal);
-    row[BOTS_KEY] = point.bots;
     return row;
   });
 
@@ -548,18 +552,6 @@ export default async function PortfolioAnalyticsPage({
           tone="pass"
           hint={AI_REFERRALS_DEFINITION}
         />
-        <TrendMetric
-          label={BOTS_LABEL}
-          trend={trends.bots}
-          tone="warn"
-          hint={BOTS_DEFINITION}
-        />
-        <TrendMetric
-          label="All events"
-          trend={trends.events}
-          tone="muted"
-          hint={ALL_EVENTS_DEFINITION}
-        />
       </div>
       {visitorsCaption && (
         <p className="-mt-1 text-xs text-[var(--color-muted)]">{visitorsCaption}</p>
@@ -579,11 +571,9 @@ export default async function PortfolioAnalyticsPage({
               <div>
                 <h2 className="text-lg font-semibold">Portfolio trend</h2>
                 <p className="text-sm text-[var(--color-muted)]">
-                  Daily human events, stacked by property. Bot crawls across
-                  every property are the dashed line, kept out of the stack.
-                  Bot crawls are a protection metric — mostly refused scraper
-                  swarms, not prospects — so they don&apos;t compare against
-                  x402 payer or revenue figures.
+                  Daily human visits (legitimate traffic), stacked by property.
+                  Blocked and non-human bot activity is excluded here and
+                  summarised separately below.
                 </p>
               </div>
               <span className="text-xs text-[var(--color-muted)]">
@@ -602,14 +592,46 @@ export default async function PortfolioAnalyticsPage({
                 <span title={HUMANS_DEFINITION}>
                   {portfolio.humans.toLocaleString()} human events
                 </span>
-                {" · "}
-                <span title={BOTS_DEFINITION}>
-                  {portfolio.bots.toLocaleString()} bot hits
-                </span>
               </span>
             </div>
             <PortfolioTrend data={chartData} series={chartSeries} />
           </section>
+
+          {(portfolio.bots > 0 || portfolio.prevBots > 0) && (
+            <section className="card p-4">
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-semibold">
+                    Bot activity (blocked / non-human)
+                  </h2>
+                  <p className="text-sm text-[var(--color-muted)]">
+                    {BOTS_DEFINITION}
+                  </p>
+                </div>
+                <span
+                  className="text-xs text-[var(--color-muted)]"
+                  title={BOTS_DEFINITION}
+                >
+                  {portfolio.bots.toLocaleString()} bot hits in the last {days}{" "}
+                  days
+                </span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <TrendMetric
+                  label={BOTS_LABEL}
+                  trend={trends.bots}
+                  tone="warn"
+                  hint={BOTS_DEFINITION}
+                />
+                <TrendMetric
+                  label="All events (human + bot)"
+                  trend={trends.events}
+                  tone="muted"
+                  hint={ALL_EVENTS_DEFINITION}
+                />
+              </div>
+            </section>
+          )}
 
           <section className="card p-4">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
