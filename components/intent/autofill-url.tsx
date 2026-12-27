@@ -31,7 +31,9 @@ export function AutofillUrl() {
       if (!form) return;
       const set = (name: string, value: string) => {
         const el = form.elements.namedItem(name);
-        if (el && "value" in el) (el as HTMLInputElement | HTMLTextAreaElement).value = value;
+        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+          el.value = value;
+        }
       };
       const { name, sells, keywords, competitors } = r.fields;
       if (name) set("name", name);
