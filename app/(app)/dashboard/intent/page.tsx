@@ -15,6 +15,7 @@ import {
 import { INTENT_SOURCES } from "@/lib/outreach/intentSources";
 import { trialStatus } from "@/lib/trial";
 import { ReplyDraft } from "@/components/intent/reply-draft";
+import { AutofillUrl } from "@/components/intent/autofill-url";
 import {
   createWatchAction,
   deleteWatchAction,
@@ -238,6 +239,7 @@ export default async function IntentPage({ searchParams }: { searchParams: SP })
         title="New watch"
         action={createWatchAction}
         submit="Create watch and run the first sweep"
+        autofill
       />
       {selected && (
         <>
@@ -286,18 +288,21 @@ function WatchForm({
   action,
   submit,
   watch,
+  autofill,
 }: {
   id: string;
   title: string;
   action: (fd: FormData) => Promise<void>;
   submit: string;
   watch?: WatchLike;
+  autofill?: boolean;
 }) {
   const on = (s: string) =>
     watch?.sources.length ? watch.sources.includes(s) : INTENT_SOURCES.find((x) => x.id === s)?.defaultOn;
   return (
     <form id={id} action={action} className="card mt-10 grid gap-4 p-6 sm:grid-cols-2">
       <h2 className="text-xl font-bold sm:col-span-2">{title}</h2>
+      {autofill && <AutofillUrl />}
       {watch && <input type="hidden" name="id" value={watch.id} />}
       <label className="text-sm">
         Product or brand name

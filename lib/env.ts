@@ -78,6 +78,16 @@ export const env = {
   // so the only env var per provider is the API key.
   backendAiProvider:
     process.env.BACKEND_AI_PROVIDER ?? process.env.AI_TEXT_PROVIDER ?? "openai",
+  // Buyer Intent autofill: the TronBrowser MCP endpoint used to render a
+  // prospect's own site before the model drafts a new watch. TronBrowser is
+  // the c0mpute browser engine (Obscura first, ungoogled-chromium for
+  // JS-heavy marketing pages and bot walls) — a plain fetch gets an empty
+  // shell of exactly the pages worth reading here. Keyless; no AI runs at
+  // this endpoint.
+  intentBrowserMcpUrl:
+    process.env.INTENT_BROWSER_MCP_URL ??
+    process.env.TRONBROWSER_MCP_URL ??
+    "https://tronbrowser.dev/mcp/tron",
   // Autoblog article text. Long-form, structured-output generation on the
   // frontier tier of each provider; the model is env-overridable so a price
   // cut or a new release is a variable change, not a deploy. Every dated
