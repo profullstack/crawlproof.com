@@ -13,6 +13,7 @@ import {
   updateWatch,
   type WatchInput,
 } from "@/lib/intent/store";
+import { autofillFromUrl, type AutofillFields } from "@/lib/intent/autofill";
 
 async function ownerId(): Promise<string> {
   const supabase = await createClient();
@@ -109,5 +110,21 @@ export async function draftReplyAction(leadId: string, regenerate = false): Prom
     return { ok: true, reply: await draftLeadReply(owner, leadId, regenerate) };
   } catch (err) {
     return { ok: false, error: err instanceof IntentError ? err.message : "Could not draft a reply." };
+  }
+}
+
+/**
+ * Optional new-watch autofill: render the user's own site with the c0mpute
+ * browser and draft the name, pitch, keywords and competitors. Returns a
+ * suggestion the client drops into the form; nothing is saved here.
+ */
+export async function autofillWatchAction(
+  url: string,
+): Promise<{ ok: true; fields: AutofillFields & { sourceUrl: string } } | { ok: false; error: string }> {
+  await ownerId(); // signed-in users only
+  try {
+    return { ok: true, fields: await autofillFromUrl(url) };
+  } catch (err) {
+    return { ok: false, error: err instanceof IntentError ? err.message : "Could not read that site." };
   }
 }
