@@ -50,6 +50,12 @@ create index if not exists tracker_exit_daily_stats_human_cover_idx
 -- no event rows by design — callers that want a kind must name it.
 -- --------------------------------------------------------------------------
 
+-- Portfolio variant: the /dashboard/analytics chart only needs per-day human
+-- (and ai/bot) counts, which all come from the small bucketed tracker_daily_stats
+-- rollup. It does NOT use the pageview/interaction split, so we no longer scan
+-- the multi-million-row tracker_event_daily_stats here at all (that scan alone
+-- was ~6-8s under RLS). pageviews/interactions are returned as 0 for contract
+-- compatibility; the per-page split lives in the single-project tracker_daily_series.
 create or replace function public.tracker_daily_series_multi(
   p_projects uuid[],
   days integer default 30,
@@ -61,34 +67,20 @@ returns table (
 )
 language sql stable security invoker set search_path = public
 as $$
-  with ev as (
-    select day,
-           sum(count) filter (where event = 'pageview')::bigint as pageviews,
-           sum(count) filter (where event <> 'pageview')::bigint as interactions
-    from public.tracker_event_daily_stats
-    where project_id = any(p_projects)
-      and kind = p_kind
-      and day >= ((now() at time zone 'UTC')::date - (greatest(coalesce(days, 30), 1) - 1))
-    group by day
-  ),
-  bk as (
-    select day,
-           sum(count) filter (where bucket like 'ai_referral:%')::bigint as ai,
-           sum(count) filter (where bucket like 'bot:%')::bigint as bots,
-           sum(count)::bigint as events,
-           sum(count) filter (where bucket not like 'bot:%')::bigint as humans
-    from public.tracker_daily_stats
-    where project_id = any(p_projects)
-      and day >= ((now() at time zone 'UTC')::date - (greatest(coalesce(days, 30), 1) - 1))
-      and (p_kind is null
-           or (p_kind = 'bot' and bucket like 'bot:%')
-           or (p_kind = 'human' and bucket not like 'bot:%'))
-    group by day
-  )
-  select coalesce(ev.day, bk.day) as day,
-         coalesce(ev.pageviews, 0), coalesce(ev.interactions, 0),
-         coalesce(bk.ai, 0), coalesce(bk.bots, 0), coalesce(bk.events, 0), coalesce(bk.humans, 0)
-  from ev full outer join bk on ev.day = bk.day;
+  select day,
+         0::bigint as pageviews,
+         0::bigint as interactions,
+         sum(count) filter (where bucket like 'ai_referral:%')::bigint as ai,
+         sum(count) filter (where bucket like 'bot:%')::bigint as bots,
+         sum(count)::bigint as events,
+         sum(count) filter (where bucket not like 'bot:%')::bigint as humans
+  from public.tracker_daily_stats
+  where project_id = any(p_projects)
+    and day >= ((now() at time zone 'UTC')::date - (greatest(coalesce(days, 30), 1) - 1))
+    and (p_kind is null
+         or (p_kind = 'bot' and bucket like 'bot:%')
+         or (p_kind = 'human' and bucket not like 'bot:%'))
+  group by day;
 $$;
 
 -- Single-project variant keeps the nullable (unfiltered) kind: it serves one
@@ -139,7 +131,7 @@ create or replace function public.tracker_top_pages_multi(
   p_projects uuid[], days integer default 30, lim integer default 10, p_kind text default 'human'
 )
 returns table (project_id uuid, page_path text, total bigint)
-language sql stable security invoker set search_path = public set work_mem = '16MB'
+language sql stable security invoker set search_path = public set work_mem = '96MB'
 as $$
   select project_id,
          coalesce(nullif(page_path, ''), '/') as page_path,
@@ -158,7 +150,7 @@ create or replace function public.tracker_top_exit_pages_multi(
   p_projects uuid[], days integer default 30, lim integer default 10, p_kind text default 'human'
 )
 returns table (project_id uuid, page_path text, total bigint)
-language sql stable security invoker set search_path = public set work_mem = '16MB'
+language sql stable security invoker set search_path = public set work_mem = '96MB'
 as $$
   select project_id,
          coalesce(nullif(page_path, ''), '/') as page_path,
@@ -194,7 +186,7 @@ create or replace function public.tracker_top_actions_multi(
   p_projects uuid[], days integer default 30, lim integer default 10, p_kind text default 'human'
 )
 returns table (project_id uuid, event text, event_target text, total bigint)
-language sql stable security invoker set search_path = public set work_mem = '16MB'
+language sql stable security invoker set search_path = public set work_mem = '96MB'
 as $$
   select project_id, event, event_target, sum(count)::bigint as total
   from public.tracker_event_daily_stats
@@ -230,3 +222,10 @@ grant execute on function public.tracker_top_exit_pages_multi(uuid[], integer, i
 grant execute on function public.tracker_top_referrers_multi(uuid[], integer, integer, text) to authenticated, service_role;
 grant execute on function public.tracker_top_actions_multi(uuid[], integer, integer, text) to authenticated, service_role;
 grant execute on function public.tracker_event_mix_multi(uuid[], integer, text) to authenticated, service_role;
+
+-- Headroom for the portfolio load: 11 RPCs run concurrently over the large human
+-- rollups, and with RLS re-checking project access the worst (top exit pages,
+-- ~1.5M human rows) lands around 5s. The previous 8s ceiling left no room for
+-- parallel contention, which is how the page intermittently returned
+-- "Couldn't load portfolio analytics for this window". Typical real times are 2-6s.
+alter role authenticated set statement_timeout = '15s';
