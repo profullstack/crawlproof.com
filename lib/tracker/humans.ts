@@ -41,7 +41,7 @@ export const PAGEVIEWS_DEFINITION =
   "Pages rendered for people: one per page load from a visitor not identified as a crawler or a scripted browser.";
 
 export const BOTS_DEFINITION =
-  "Hits from user agents identified as crawlers (AI training and retrieval bots, search engine bots, other automated clients) plus scripted browsers caught by volume. Not people.";
+  "Hits from user agents identified as crawlers (AI training and retrieval bots, search engine bots, other automated clients) plus scripted browsers caught by volume. Not people — and not prospects. This is a protection counter: most of these are refused or rate-limited scraper swarms that rotate IPs to dodge the paywall, so a high number means the gate is working, not that traffic went unmonetised. It is not a funnel for x402 day-pass sales, which only convert the rare agents configured to pay automatically; do not read this count against payer or revenue figures.";
 
 export const AI_REFERRALS_DEFINITION =
   "People who arrived from an AI assistant. These are already counted inside human visits.";

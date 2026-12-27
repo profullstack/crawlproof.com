@@ -63,6 +63,10 @@ export function renderStats(
   const funnel = answer.x402 ?? null;
   if (funnel && Object.values(funnel).some((n) => Number(n) > 0)) {
     out.push("", "x402 paid path (UTC days)");
+    out.push(
+      "  (offers = crawlers shown the paywall; settled = the rare agents that autopay.",
+      "   A large offer/settled gap is expected — most crawlers are blocked scrapers, not payers.)",
+    );
     const steps: [string, string][] = [
       ["offer", "402 offers"],
       ["attempt", "payment attempts"],
