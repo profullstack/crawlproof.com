@@ -248,6 +248,89 @@ export default async function AdsMarketingPage() {
             </span>
           )}
         </div>
+
+        {/*
+          A format is easier to picture when you can see it, so each unit gets a
+          to-scale mock-up rather than only a width and a height. These are
+          static, drawn with the page's own theme tokens — deliberately not an
+          ad <iframe srcdoc>, which would inherit this page's CSP, and with no
+          network call. Real creative is generated on-brand from your landing
+          page, so treat these as shape-and-placement, not final art.
+        */}
+        <h4 className="mt-8 text-sm font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+          What they look like
+        </h4>
+        <p className="mt-1 max-w-3xl text-xs text-[var(--color-muted)]">
+          Illustrative mock-ups at each unit&apos;s real proportions. Your own
+          creative is generated on-brand from the landing page you give us.
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-end gap-5">
+          {DISPLAY_SAMPLE_IDS.map((id) => {
+            const f = formatSpec(id);
+            return (
+              <figure key={f.id} className="flex flex-col gap-1">
+                <div
+                  className="flex max-w-full overflow-hidden rounded border border-[var(--color-border)] bg-[var(--color-card)]"
+                  style={{ width: f.w, aspectRatio: `${f.w} / ${f.h}` }}
+                >
+                  <SampleCreative variant={f.h >= 200 ? "tall" : f.h <= 60 ? "compact" : "wide"} />
+                </div>
+                <figcaption className="font-mono text-[11px] text-[var(--color-muted)]">
+                  {f.label} · {f.w}×{f.h}
+                </figcaption>
+              </figure>
+            );
+          })}
+        </div>
+
+        <div className="mt-6 grid gap-5 md:grid-cols-2">
+          <figure className="flex flex-col gap-1">
+            <div className="rounded border border-dashed border-[var(--color-border)] bg-[var(--color-card)] p-3 text-sm leading-relaxed">
+              …and if the AI answers never mention you, that is a fixable problem —{" "}
+              <span className="text-[var(--color-accent)] underline">
+                run a free CrawlProof AEO audit
+              </span>{" "}
+              — so the sentence reads as part of the page it sits in.
+            </div>
+            <figcaption className="font-mono text-[11px] text-[var(--color-muted)]">
+              Text Link · native, borderless
+            </figcaption>
+          </figure>
+
+          <figure className="flex flex-col gap-1">
+            <div className="rounded border border-[var(--color-border)] bg-[var(--color-card)] p-4">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                Sponsored
+              </p>
+              <p className="mt-1 font-semibold">Is ChatGPT citing your site?</p>
+              <p className="mt-1 text-sm text-[var(--color-muted)]">
+                CrawlProof runs AEO audits across every major AI engine, shows you
+                where you are invisible, and tells you what to fix.
+              </p>
+              <span className="mt-2 inline-block text-sm text-[var(--color-accent)] underline">
+                Read more →
+              </span>
+            </div>
+            <figcaption className="font-mono text-[11px] text-[var(--color-muted)]">
+              Feed (RSS/Atom/JSON) · one sponsored item
+            </figcaption>
+          </figure>
+        </div>
+
+        <figure className="mt-5 flex flex-col gap-1">
+          <pre className="overflow-x-auto rounded border border-[var(--color-border)] bg-black p-3 font-mono text-[11px] leading-snug text-green-400">
+{`┌────────────────────────────────────────────────────────────┐
+│  CrawlProof — AEO audits across every AI engine              │
+│  Is ChatGPT citing you? Find out, free:                      │
+│  https://crawlproof.com/?r=ad                                │
+└────────────────────────────────────────────────────────────┘`}
+          </pre>
+          <figcaption className="font-mono text-[11px] text-[var(--color-muted)]">
+            Terminal (ASCII) · curl into a shell, MOTD or BBS
+          </figcaption>
+        </figure>
+
         <p className="mt-4 max-w-3xl text-sm text-[var(--color-muted)]">
           The terminal unit is the odd one out and the point of it is that nobody else sells it:
           a plain-text ASCII box you can <span className="font-mono">curl</span>{" "}
@@ -300,6 +383,70 @@ function Card({ title, body }: { title: string; body: string }) {
     <div className="card p-5">
       <h3 className="font-semibold">{title}</h3>
       <p className="mt-2 text-sm text-[var(--color-muted)]">{body}</p>
+    </div>
+  );
+}
+
+// The three pixel-box display sizes, in the order they read best as a row:
+// the tall rectangle, the wide leaderboard, then the mobile strip. Kept as a
+// literal so the sample gallery never depends on which sizes are currently in
+// PUBLISHER_FORMAT_IDS.
+const DISPLAY_SAMPLE_IDS = ["banner_300x250", "banner_728x90", "banner_320x50"] as const;
+
+// A fake-but-representative display creative, laid out for the unit's shape:
+// stacked for the tall rectangle, a single tight row for the mobile strip,
+// and headline-plus-CTA for the leaderboard in between.
+function SampleCreative({ variant }: { variant: "tall" | "wide" | "compact" }) {
+  const Mark = (
+    <span className="shrink-0 rounded bg-[var(--color-accent)] px-1.5 py-0.5 text-[10px] font-bold text-white">
+      CP
+    </span>
+  );
+  const Cta = ({ label }: { label: string }) => (
+    <span className="shrink-0 rounded bg-[var(--color-accent)] px-2 py-1 text-[10px] font-semibold text-white">
+      {label}
+    </span>
+  );
+
+  if (variant === "compact") {
+    return (
+      <div className="flex w-full items-center gap-2 px-2">
+        {Mark}
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold">
+          Ship faster with CrawlProof
+        </span>
+        <Cta label="Scan" />
+      </div>
+    );
+  }
+
+  if (variant === "tall") {
+    return (
+      <div className="flex w-full flex-col justify-between p-3 text-center">
+        <div>
+          {Mark}
+          <p className="mt-2 text-sm font-bold leading-tight">Ship faster with CrawlProof</p>
+          <p className="mt-1 text-[11px] text-[var(--color-muted)]">
+            AEO audits across every AI engine.
+          </p>
+        </div>
+        <span className="mt-2 self-center rounded bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-white">
+          Run a free scan
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex w-full items-center gap-3 px-4">
+      {Mark}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-bold leading-tight">Ship faster with CrawlProof</p>
+        <p className="truncate text-xs text-[var(--color-muted)]">
+          AEO audits across every AI engine.
+        </p>
+      </div>
+      <Cta label="Run a free scan" />
     </div>
   );
 }
