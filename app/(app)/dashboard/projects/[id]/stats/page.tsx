@@ -315,8 +315,13 @@ export default async function ProjectStatsPage({
                     <>
                       On — your snippet shows visitors one quick question (a
                       random one each time, multiple choice plus “Other”) and
-                      emails you each answer. Great for learning why people
-                      don’t sign up or pay.
+                      emails you each answer.{" "}
+                      <a
+                        href={`/dashboard/projects/${id}/stats/feedback`}
+                        className="underline hover:text-[var(--color-foreground)]"
+                      >
+                        View responses →
+                      </a>
                     </>
                   ) : (
                     "Optional module. Ask your visitors one quick multiple-choice question through the snippet you already installed — answers are emailed to you."
