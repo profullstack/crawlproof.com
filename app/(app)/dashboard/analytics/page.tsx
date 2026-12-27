@@ -581,6 +581,9 @@ export default async function PortfolioAnalyticsPage({
                 <p className="text-sm text-[var(--color-muted)]">
                   Daily human events, stacked by property. Bot crawls across
                   every property are the dashed line, kept out of the stack.
+                  Bot crawls are a protection metric — mostly refused scraper
+                  swarms, not prospects — so they don&apos;t compare against
+                  x402 payer or revenue figures.
                 </p>
               </div>
               <span className="text-xs text-[var(--color-muted)]">
