@@ -64,6 +64,33 @@ const snippet = `(function(){
       } catch (_) {}
     })();
 
+    // Feedback survey module. On by default per project in the dashboard;
+    // /feedback.js decides whether the project has it on, throttles itself per
+    // visitor, and renders one quick question. Loads on any page (not path-
+    // gated like careers) after load, with a small delay so it never competes
+    // with the host page painting. Opt out entirely with data-feedback="off".
+    (function(){
+      try {
+        if (s.dataset.feedback === 'off') return;
+        function maybeLoad() {
+          try {
+            if (window.__crawlproofFeedback) return;
+            window.__crawlproofFeedback = { site: siteId };
+            var fs = document.createElement('script');
+            fs.src = ${JSON.stringify(env.siteUrl)} + '/feedback.js';
+            fs.async = true;
+            (document.head || document.documentElement).appendChild(fs);
+          } catch (_) {}
+        }
+        function schedule() { setTimeout(maybeLoad, 1500); }
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', schedule);
+        } else {
+          schedule();
+        }
+      } catch (_) {}
+    })();
+
     // WebMCP plugin. Loads the @profullstack/webmcp embed (site_info, open_page,
     // search, forms as tools, and the site's own MCP server) so an AI agent in
     // the visitor's browser can use the site through tools instead of clicks.

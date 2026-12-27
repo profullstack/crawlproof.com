@@ -20,6 +20,7 @@ import { ENGAGED_CAPTION, engagedPartial } from "@/lib/tracker/engaged";
 import { InstallSnippet } from "./install-snippet";
 import { TrackerToggle } from "./tracker-toggle";
 import { CareersToggle } from "./careers-toggle";
+import { FeedbackToggle } from "./feedback-toggle";
 import { WebmcpToggle } from "./webmcp-toggle";
 import { ChatSettings } from "./chat-settings";
 import { AutoInstall } from "./auto-install";
@@ -126,6 +127,10 @@ export default async function ProjectStatsPage({
     .tracker_enabled;
   const careersEnabled = !!(project as { careers_enabled?: boolean })
     .careers_enabled;
+  // Defaults ON: the column default is true, and a row from before the
+  // migration (undefined) should read as on too — only an explicit false is off.
+  const feedbackEnabled =
+    (project as { feedback_enabled?: boolean }).feedback_enabled !== false;
   const webmcpEnabled = !!(project as { webmcp_enabled?: boolean })
     .webmcp_enabled;
   const chatRow = project as {
@@ -296,6 +301,29 @@ export default async function ProjectStatsPage({
                 </p>
               </div>
               <CareersToggle projectId={id} initialEnabled={careersEnabled} />
+            </div>
+          </section>
+        )}
+
+        {trackerEnabled && (
+          <section className="card p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-semibold">Feedback survey</h2>
+                <p className="text-sm text-[var(--color-muted)]">
+                  {feedbackEnabled ? (
+                    <>
+                      On — your snippet shows visitors one quick question (a
+                      random one each time, multiple choice plus “Other”) and
+                      emails you each answer. Great for learning why people
+                      don’t sign up or pay.
+                    </>
+                  ) : (
+                    "Optional module. Ask your visitors one quick multiple-choice question through the snippet you already installed — answers are emailed to you."
+                  )}
+                </p>
+              </div>
+              <FeedbackToggle projectId={id} initialEnabled={feedbackEnabled} />
             </div>
           </section>
         )}

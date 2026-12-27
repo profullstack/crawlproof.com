@@ -1541,6 +1541,67 @@ export async function sendCareersApplicationEmail(input: {
   return { sent: true };
 }
 
+export async function sendFeedbackResponseEmail(input: {
+  to: string;
+  projectName: string;
+  question: string;
+  answer: string;
+  otherText: string | null;
+  path: string | null;
+  inboxUrl: string;
+}): Promise<{ sent: boolean; error?: string }> {
+  const c = client();
+  if (!c) return { sent: false, error: "RESEND_API_KEY not set" };
+
+  const isOther = input.answer === "Other" && !!input.otherText;
+  const shownAnswer = isOther ? `Other — ${input.otherText}` : input.answer;
+  const pageRow = input.path
+    ? `<p style="margin:6px 0 0;font-size:14px;color:#94a3b8;">
+         Page: <span style="color:#e7e9ee;">${escapeHtml(input.path)}</span>
+       </p>`
+    : "";
+
+  const innerHtml = `
+    <tr>
+      <td style="padding:28px 32px 8px;">
+        <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;color:#e7e9ee;">New survey answer</h1>
+        <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#94a3b8;">
+          A visitor on ${escapeHtml(input.projectName)} answered your feedback survey.
+        </p>
+        <p style="margin:0;font-size:14px;color:#94a3b8;">
+          Question: <span style="color:#e7e9ee;">${escapeHtml(input.question)}</span>
+        </p>
+        <p style="margin:6px 0 0;font-size:14px;color:#94a3b8;">
+          Answer: <strong style="color:#e7e9ee;">${escapeHtml(shownAnswer)}</strong>
+        </p>
+        ${pageRow}
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:16px 32px 32px;">
+        <a href="${input.inboxUrl}"
+           style="display:inline-block;background:#6ee7b7;color:#042f1a;font-weight:700;font-size:15px;
+                  text-decoration:none;padding:12px 28px;border-radius:8px;">
+          View feedback
+        </a>
+      </td>
+    </tr>
+  `;
+
+  const res = await c.send({
+    from: env.resendFrom,
+    to: input.to,
+    subject: `New survey answer on ${escapeHtml(input.projectName)}: ${escapeHtml(input.answer)}`,
+    html: emailShell({
+      title: `New survey answer on ${input.projectName}`,
+      innerHtml,
+      footerNote: "You're receiving this because you own this CrawlProof project.",
+    }),
+  });
+  if (!res.sent) return { sent: false, error: res.error };
+  return { sent: true };
+}
+
 /** Weekly-monitoring renewal or lapse notice (CoinPay has no card on file, so each month is a fresh pay link). */
 export async function sendMonitorRenewalEmail(input: {
   to: string;
