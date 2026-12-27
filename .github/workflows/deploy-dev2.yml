@@ -203,9 +203,21 @@ jobs:
 
       - name: Verify the site answers
         run: |
+          # The health check only proves the app is serving, so any HTTP reply
+          # from it counts — including the bot gate's own responses. crawlproof
+          # rate-limits/challenges anonymous curls from shared CI IPs, so the
+          # old "200 only" check failed every deploy with a string of 429s even
+          # though the deploy had succeeded. A distinctive UA keeps us out of
+          # the swarm buckets; 402/403/429 (gate/throttle) still mean "up".
+          # Only no connection (000) or a 5xx (app broken) is a real failure.
           for i in $(seq 1 10); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "https://crawlproof.com/" || true)
-            case "$code" in 200) echo "crawlproof.com $code"; exit 0;; esac
+            code=$(curl -s -o /dev/null \
+              -A "crawlproof-deploy-healthcheck" \
+              -w '%{http_code}' "https://crawlproof.com/" || true)
+            case "$code" in
+              2[0-9][0-9]|3[0-9][0-9]|401|402|403|429)
+                echo "crawlproof.com up ($code)"; exit 0;;
+            esac
             echo "attempt $i: $code"; sleep 10
           done
           echo "crawlproof.com never answered"; exit 1
