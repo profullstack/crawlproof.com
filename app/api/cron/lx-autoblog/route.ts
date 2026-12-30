@@ -19,6 +19,9 @@ export const runtime = "nodejs";
 // remaining we have a 2-week buffer to refill before the worker runs dry.
 const KEYWORD_TOPUP_THRESHOLD = 14;
 
+// A webhook, or a hosted blog that has been given a schedule.
+const CAN_PUBLISH = "webhook_url.not.is.null,and(hosted_blog.eq.true,next_publish_at.not.is.null)";
+
 export async function GET(req: Request) {
   return POST(req);
 }
@@ -47,7 +50,7 @@ export async function POST(req: Request) {
     .from("lx_site")
     .select("id")
     .eq("status", "active")
-    .not("webhook_url", "is", null);
+    .or(CAN_PUBLISH);
   if (actErr) {
     return NextResponse.json({ ok: false, error: actErr.message }, { status: 500 });
   }
@@ -72,10 +75,10 @@ export async function POST(req: Request) {
   const { data: due, error } = await svc
     .from("lx_site")
     .select(
-      "id, publish_days, publish_hour, webhook_url, next_publish_at",
+      "id, publish_days, publish_hour, webhook_url, hosted_blog, next_publish_at",
     )
     .eq("status", "active")
-    .not("webhook_url", "is", null)
+    .or(CAN_PUBLISH)
     .lt("next_publish_at", nowIso)
     .limit(100);
   if (error) {
@@ -88,7 +91,7 @@ export async function POST(req: Request) {
   let guest_posts_unavailable = 0;
 
   for (const s of due ?? []) {
-    if (!s.webhook_url) {
+    if (!s.webhook_url && !s.hosted_blog) {
       skipped_no_webhook++;
       continue;
     }

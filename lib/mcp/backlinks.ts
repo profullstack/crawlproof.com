@@ -84,7 +84,7 @@ export function registerBacklinkTools(server: McpServer): void {
     inputSchema: { role: z.enum(["seller", "buyer"]), page: z.number().optional() },
   }, async (a, extra) => guard(() => listOrders(getUserId(extra), a.role, a.page)));
   server.registerTool("update_backlink_order", {
-    description: "Move an order on. Seller: deliver (placed_url, checked live) or decline (refunds). Buyer: approve (pays the seller now), dispute (reason), cancel (refunds, after the due date).",
-    inputSchema: { order_id: z.string(), action: z.enum(["deliver", "decline", "approve", "dispute", "cancel"]), placed_url: z.string().optional(), reason: z.string().optional() },
+    description: "Move an order on. Seller: publish (article: title line then Markdown; blog-post orders on a connected or hosted blog, defaults to the buyer's brief), deliver (placed_url, checked live) or decline (refunds). Buyer: approve (pays the seller now), dispute (reason), cancel (refunds, after the due date).",
+    inputSchema: { order_id: z.string(), action: z.enum(["deliver", "publish", "decline", "approve", "dispute", "cancel"]), placed_url: z.string().optional(), article: z.string().optional(), reason: z.string().optional() },
   }, async (a, extra) => guard(() => orderAction(getUserId(extra), a.order_id, a)));
 }

@@ -57,6 +57,7 @@ type SiteRow = {
   user_id: string;
   niche: string | null;
   ads_enabled: boolean | null;
+  hosted_blog?: boolean | null;
 };
 
 /**
@@ -215,10 +216,23 @@ export async function deliverArticle(
   const { data: site } = await supabase
     .from("lx_site")
     .select(
-      "id, domain, blog_root_url, webhook_url, webhook_secret, webhook_endpoint_id, author_name, author_url, project_id, user_id, niche, ads_enabled",
+      "id, domain, blog_root_url, webhook_url, webhook_secret, webhook_endpoint_id, author_name, author_url, project_id, user_id, niche, ads_enabled, hosted_blog",
     )
     .eq("id", deliveryTargetId)
     .maybeSingle<SiteRow>();
+  // A hosted blog reads this table, so publishing is the status change itself.
+  if (site?.hosted_blog) {
+    const { error } = await supabase
+      .from("lx_article")
+      .update({ status: "published", published_at: claimed.published_at ?? new Date().toISOString(), webhook_last_error: null })
+      .eq("id", articleId);
+    if (error) {
+      await supabase.from("lx_article").update({ status: "ready" }).eq("id", articleId);
+      return { ok: false, status: "failed", responseCode: null, attempts: 0, error: error.message };
+    }
+    await supabase.from("lx_keyword").update({ status: "published" }).eq("article_id", articleId);
+    return { ok: true, status: "published", responseCode: 200, attempts: 1 };
+  }
   const hub = deps.hub ?? getHub();
   const subscribed = site
     ? (await hub.hooks.listEndpoints(site.id)).filter(
