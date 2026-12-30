@@ -19,6 +19,7 @@ export const runtime = "nodejs";
 // remaining we have a 2-week buffer to refill before the worker runs dry.
 const KEYWORD_TOPUP_THRESHOLD = 14;
 
+const MAX_TOPUPS = 8;
 // A webhook, or a hosted blog that has been given a schedule.
 const CAN_PUBLISH = "webhook_url.not.is.null,and(hosted_blog.eq.true,next_publish_at.not.is.null)";
 
@@ -48,20 +49,24 @@ export async function POST(req: Request) {
   // ============================================================
   const { data: activeSites, error: actErr } = await svc
     .from("lx_site")
-    .select("id")
+    .select("id, hosted_blog")
     .eq("status", "active")
     .or(CAN_PUBLISH);
   if (actErr) {
     return NextResponse.json({ ok: false, error: actErr.message }, { status: 500 });
   }
   let topped_up = 0;
-  for (const s of activeSites ?? []) {
+  // A few per tick, in random order: a hundred new blogs must not queue a
+  // hundred research jobs at once, and one that keeps failing must not hold the rest up.
+  for (const s of (activeSites ?? []).sort(() => Math.random() - 0.5)) {
+    if (topped_up >= MAX_TOPUPS) break;
     const { count } = await svc
       .from("lx_keyword")
       .select("id", { count: "exact", head: true })
       .eq("site_id", s.id as string)
       .eq("status", "queued");
-    if ((count ?? 0) < KEYWORD_TOPUP_THRESHOLD) {
+    // A hosted blog writes weekly, so a short queue lasts it a month.
+    if ((count ?? 0) < (s.hosted_blog ? 4 : KEYWORD_TOPUP_THRESHOLD)) {
       await enqueueKeywordResearch(s.id as string);
       topped_up++;
     }

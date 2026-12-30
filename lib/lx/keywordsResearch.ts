@@ -19,7 +19,7 @@
 // Spend ledger: every DataForSEO call writes a row to lx_dataforseo_usage.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { c0mputeEnabled } from "./backendAi";
+import { c0mputeEnabled, generateBackendText } from "./backendAi";
 import {
   flattenBuyerJourneyKeywords,
   generateBuyerJourneyKeywordOpportunities,
@@ -295,6 +295,9 @@ export async function researchKeywords(
   },
 ): Promise<KeywordResearchResult> {
   const { supabase, dfs } = deps;
+
+  const { data: hosted } = await supabase.from("lx_site").select("domain, name, description, publish_days, publish_hour, daily_article_count").eq("id", siteId).eq("hosted_blog", true).maybeSingle();
+  if (hosted) return researchHostedTopics(siteId, hosted as HostedTopicSite, supabase);
 
   const { data: site } = await supabase
     .from("lx_site")
@@ -644,4 +647,60 @@ export async function researchKeywords(
     perMaster,
     usedCrossFloor,
   };
+}
+
+// ---------------------------------------------------------------- hosted blogs
+
+export type HostedTopicSite = { domain: string; name: string | null; description: string | null; publish_days: number[]; publish_hour: number; daily_article_count: number };
+
+/** One topic per line, however the model numbers or quotes them. */
+export function parseTopics(text: string, have: ReadonlySet<string>): string[] {
+  const out = new Map<string, string>();
+  for (const line of text.split("\n")) {
+    const t = line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/[*_`"]/g, "").trim();
+    const n = t.split(/\s+/).length;
+    const key = t.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
+    if (n < 4 || n > 16 || t.length > 120 || /[:|]$|https?:/.test(t) || have.has(key)) continue;
+    out.set(key, t);
+  }
+  return [...out.values()];
+}
+
+/**
+ * Topics for a blog crawlproof hosts, from the site's own description. c0mpute
+ * only: these sites come in hundreds, and DataForSEO is paid per lookup.
+ */
+export async function researchHostedTopics(
+  siteId: string,
+  site: HostedTopicSite,
+  supabase: SupabaseClient<any>,
+  write: typeof generateBackendText = generateBackendText,
+): Promise<KeywordResearchResult> {
+  const fail = (error: string): KeywordResearchResult => ({ ok: false, inserted: 0, apiCost: 0, error });
+  const about = (site.description ?? "").trim();
+  if (about.length < 30) return fail("describe what this site does first; topics come from the description");
+  const { data: rows, error: readError } = await supabase.from("lx_keyword").select("keyword").eq("site_id", siteId).limit(1000);
+  if (readError) return fail(readError.message);
+  const used = ((rows ?? []) as { keyword: string }[]).map((r) => r.keyword);
+  const have = new Set(used.map((k) => k.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim()));
+  let topics: string[] = [];
+  try {
+    topics = parseTopics(await write({
+      name: "lx_hosted_topics",
+      system: "You plan useful blog articles. Answer only with the list asked for.",
+      user: `Site: ${site.name || site.domain} (${site.domain})\nWhat it is: ${about.slice(0, 500)}${used.length ? `\nAlready covered: ${used.slice(-20).join("; ")}` : ""}\n\nList 12 article topics this site's visitors would search for, one per line, 5 to 12 words each. Practical how-to, comparison and beginner questions. No news, no named people or companies, no health, legal, financial or political advice.`,
+      maxTokens: 450,
+    }), have).slice(0, 12);
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : String(err));
+  }
+  if (topics.length === 0) return fail("no usable topics in the answer");
+  const slots = scheduleKeywords(topics.length, site.publish_days, site.publish_hour, site.daily_article_count);
+  const { error } = await supabase.from("lx_keyword").insert(
+    topics.map((keyword, i) => ({
+      site_id: siteId, keyword, master_keyword: site.domain, status: "queued", source: "auto",
+      scheduled_for: (slots[i] ?? new Date(Date.now() + (i + 1) * 86_400_000)).toISOString().slice(0, 10),
+    })),
+  );
+  return error ? fail(error.message) : { ok: true, inserted: topics.length, apiCost: 0 };
 }

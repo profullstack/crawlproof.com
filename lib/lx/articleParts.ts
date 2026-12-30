@@ -78,7 +78,29 @@ async function retry<T>(tries: number, fn: () => Promise<T | null>, what: string
   throw last instanceof Error ? last : new Error(`${what}: no usable answer after ${tries} tries`);
 }
 
+/**
+ * Two articles at a time in this process. c0mpute answers two calls at once, so
+ * starting fourteen articles together meant none finished for half an hour and
+ * a restart lost all of them.
+ */
+export const MAX_WRITING = 2;
+let writing = 0;
+const waiting: (() => void)[] = [];
+
 export async function writeArticleInParts(input: PartsInput, write: WriteText = generateBackendText): Promise<ArticleOutput> {
+  if (writing >= MAX_WRITING) await new Promise<void>((go) => waiting.push(go));
+  else writing++;
+  try {
+    return await writeParts(input, write);
+  } finally {
+    // Hand the place straight to the next in line, or free it.
+    const next = waiting.shift();
+    if (next) next();
+    else writing--;
+  }
+}
+
+async function writeParts(input: PartsInput, write: WriteText): Promise<ArticleOutput> {
   const about = [
     `Topic: ${input.topic}`,
     `Readers: ${input.audience}`,
