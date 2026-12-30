@@ -17,6 +17,9 @@ export async function proxy(request: NextRequest) {
   // A/B test API: server-to-server calls from products, crp_ bearer only, no
   // session to refresh, and a product's assign call must never meet a 402.
   if (request.nextUrl.pathname.startsWith("/api/abtest/")) return NextResponse.next();
+  // Hosted blogs: other sites' web servers proxy their /blog here, so there is no
+  // session, and one busy blog must not spend the crawl limits of all of them.
+  if (request.nextUrl.pathname.startsWith("/hosted-blog/")) return NextResponse.next();
   // Ad routes enforce their gate themselves, before DB work. Avoid counting a
   // request twice or making an unrelated Supabase Auth call for each click.
   if (isAdClickPath(request.nextUrl.pathname)) return NextResponse.next();

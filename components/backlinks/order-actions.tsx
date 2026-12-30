@@ -2,15 +2,18 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { OrderView } from "@/lib/backlinks/orders";
+import type { OrderView as BaseOrder } from "@/lib/backlinks/orders";
+
+type OrderView = BaseOrder & { can_publish?: boolean };
 import { api, msg } from "./api";
 
-type Ask = { action: string; label: string; field?: "placed_url" | "reason"; prompt?: string; primary?: boolean; optional?: boolean };
+type Ask = { action: string; label: string; field?: "placed_url" | "reason" | "article"; prompt?: string; primary?: boolean; optional?: boolean };
 
 function choices(o: OrderView, now: number): Ask[] {
   if (o.role === "seller") {
     if (o.status === "paid") return [
-      { action: "deliver", label: "Submit live page", field: "placed_url", prompt: "URL of the page with the link", primary: true },
+      ...(o.can_publish ? [{ action: "publish", label: "Publish on my blog", field: "article", prompt: "The article: title on the first line, then the text (Markdown). Your buyer's link is added if it is missing.", primary: true } as Ask] : []),
+      { action: "deliver", label: "Submit live page", field: "placed_url", prompt: "URL of the page with the link", primary: !o.can_publish },
       { action: "decline", label: "Decline and refund", field: "reason", prompt: "Reason (optional)", optional: true },
     ];
     if (o.status === "delivered" && o.check_error) return [{ action: "deliver", label: "Check again", field: "placed_url", prompt: "URL of the page with the link", primary: true }];
@@ -55,7 +58,8 @@ export function OrderActions({ order, now }: { order: OrderView; now: number }) 
       {ask ? (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void send(ask); }}>
           <label className="grow text-sm"><span className="mb-1 block font-semibold">{ask.prompt}</span>
-            <input className="input" autoFocus type={ask.field === "placed_url" ? "url" : "text"} required={!ask.optional} maxLength={500} value={value} onChange={(e) => setValue(e.target.value)} /></label>
+            {ask.field === "article" ? <textarea className="input" autoFocus rows={14} required maxLength={60000} value={value} onChange={(e) => setValue(e.target.value)} /> :
+            <input className="input" autoFocus type={ask.field === "placed_url" ? "url" : "text"} required={!ask.optional} maxLength={500} value={value} onChange={(e) => setValue(e.target.value)} />}</label>
           <button className="btn btn-primary" disabled={busy}>{busy ? "Checking…" : ask.label}</button>
           <button type="button" className="btn" onClick={() => setAsk(null)}>Back</button>
         </form>
@@ -65,7 +69,7 @@ export function OrderActions({ order, now }: { order: OrderView; now: number }) 
             <button key={a.action} className={`btn px-3 py-1.5 text-sm ${a.primary ? "btn-primary" : ""}`} disabled={busy}
               onClick={() => {
                 setError("");
-                if (a.field) { setValue(a.field === "placed_url" ? order.placed_url ?? "" : ""); setAsk(a); }
+                if (a.field) { setValue(a.field === "placed_url" ? order.placed_url ?? "" : a.field === "article" ? order.brief ?? "" : ""); setAsk(a); }
                 else if (confirm(`${a.label}?`)) void send(a);
               }}>{a.label}</button>
           ))}

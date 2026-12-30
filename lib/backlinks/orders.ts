@@ -23,6 +23,7 @@ import {
 } from "./core";
 import { fetchPage, linkProblem, turnedAway, withinListing } from "./page";
 import { isUuid, marketByIds } from "./store";
+import { publishOrder, publishableDomains } from "./publish";
 
 const DAY = 86_400_000;
 const base = () => (env.siteUrl || "https://crawlproof.com").replace(/\/$/, "");
@@ -53,13 +54,14 @@ export type Order = {
   check_error: string | null;
   closed_reason: string | null;
   created_at: string;
+  article_id: string | null;
 };
 export const ORDER_COLUMNS =
-  "id, checkout_id, buyer_id, seller_id, listing_url, listing_scope, rel, placement, addons, price_cents, fee_cents, target_url, anchor, extra_target_url, extra_anchor, brief, status, placed_url, due_at, release_at, check_failures, check_error, closed_reason, created_at";
+  "id, article_id, checkout_id, buyer_id, seller_id, listing_url, listing_scope, rel, placement, addons, price_cents, fee_cents, target_url, anchor, extra_target_url, extra_anchor, brief, status, placed_url, due_at, release_at, check_failures, check_error, closed_reason, created_at";
 
 /** What one party may see. The other side's account id stays private. */
 export function orderView(o: Order, userId: string) {
-  const { buyer_id, seller_id, fee_cents, checkout_id: _c, ...rest } = o;
+  const { buyer_id, seller_id, fee_cents, checkout_id: _c, article_id: _a, ...rest } = o;
   return { ...rest, role: seller_id === userId ? "seller" : buyer_id === userId ? "buyer" : "admin", seller_gets_cents: o.price_cents - fee_cents };
 }
 export type OrderView = ReturnType<typeof orderView>;
@@ -230,7 +232,11 @@ export async function listOrders(userId: string, role: "buyer" | "seller" | "adm
   const p = Math.max(1, Math.min(1000, Math.trunc(page) || 1));
   const { data, count, error } = await q.order("created_at", { ascending: false }).order("id").range((p - 1) * 50, p * 50 - 1);
   if (error && error.code !== "PGRST103") throw new BacklinkError("Could not load your orders. Try again.", 500);
-  return { orders: ((data ?? []) as unknown as Order[]).map((o) => orderView(o, userId)), total: count ?? 0, page: p, page_size: 50 };
+  const rows = (data ?? []) as unknown as Order[];
+  // Paid blog-post orders on a site we can publish to get a one-click button.
+  const open = role === "seller" ? rows.filter((o) => o.status === "paid" && o.placement !== "link") : [];
+  const ready = await publishableDomains(userId, open.map(host));
+  return { orders: rows.map((o) => ({ ...orderView(o, userId), can_publish: open.includes(o) && ready.has(host(o)) })), total: count ?? 0, page: p, page_size: 50 };
 }
 
 export type LinkCheck = { problem: string | null; blocked: boolean };
@@ -256,7 +262,7 @@ export async function checkOrder(
 
 // ---------------------------------------------------------------- actions
 
-export const ORDER_ACTIONS = ["deliver", "decline", "cancel", "approve", "dispute", "admin_release", "admin_refund"] as const;
+export const ORDER_ACTIONS = ["deliver", "publish", "decline", "cancel", "approve", "dispute", "admin_release", "admin_refund"] as const;
 
 export async function orderAction(userId: string, orderId: string, body: Record<string, unknown>) {
   if (!isUuid(orderId)) throw new BacklinkError("Order not found.", 404);
@@ -278,9 +284,9 @@ export async function orderAction(userId: string, orderId: string, body: Record<
     moved(ok);
   };
 
-  if (action === "deliver" && seller) {
-    if (o.status !== "paid" && o.status !== "delivered") moved(false);
-    const placed = target(body.placed_url, "Page URL");
+  if ((action === "deliver" || action === "publish") && seller) {
+    if (o.status !== "paid" && (o.status !== "delivered" || action === "publish")) moved(false);
+    const placed = action === "publish" ? await publishOrder(o, body) : target(body.placed_url, "Page URL");
     const { problem } = await checkOrder(o, placed);
     if (problem) throw new BacklinkError(problem, 422);
     const now = Date.now();
@@ -331,7 +337,7 @@ export async function orderAction(userId: string, orderId: string, body: Record<
     await rpc("bl_refund_order", ["disputed"], reason || "Resolved for the buyer");
     void notify(o.buyer_id, `Refunded: ${host(o)}`, [`${usd(o.price_cents)} is back in your balance.`, reason]);
     void notify(o.seller_id, `Refunded to the buyer: ${host(o)}`, [reason]);
-  } else throw new BacklinkError(ORDER_ACTIONS.includes(action as never) ? "You cannot do that on this order." : `action must be one of ${ORDER_ACTIONS.slice(0, 5).join(", ")}.`, 403);
+  } else throw new BacklinkError(ORDER_ACTIONS.includes(action as never) ? "You cannot do that on this order." : `action must be one of ${ORDER_ACTIONS.slice(0, 6).join(", ")}.`, 403);
 
   const { data: after } = await svc.from("bl_orders").select(ORDER_COLUMNS).eq("id", orderId).single();
   return { ok: true, order: orderView(after as unknown as Order, userId) };
