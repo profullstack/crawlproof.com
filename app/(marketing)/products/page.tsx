@@ -7,6 +7,7 @@ import {
   dollars,
 } from "@/lib/credits";
 import { MONITOR_PLANS, priceLabel } from "@/lib/monitoring";
+import { FEE_RATE } from "@/lib/backlinks/core";
 import { TRIAL_CREDITS, TRIAL_DAYS } from "@/lib/trial";
 import { INTENT_SWEEP_CREDITS, REPLY_DRAFT_CREDITS, TIER_HINTS, TIER_LABELS } from "@/lib/intent/tiers";
 import { INTENT_SOURCES } from "@/lib/outreach/intentSources";
@@ -87,6 +88,25 @@ const PRODUCTS: Product[] = [
     href: "/rating",
     cta: "Check a domain",
     more: { href: "/rating#how", label: "How the rating is worked out" },
+  },
+  {
+    id: "backlinks",
+    name: "Backlink marketplace",
+    isNew: true,
+    pricing: "free",
+    price: `Free to list · ${FEE_RATE * 100}% of each completed order`,
+    headline: "Buy links, or sell them across every site you own",
+    body: "Paste a list of domains, price them all at once and take orders for links and blog posts. Buyers pay up front and the money is held until the link is live.",
+    bullets: [
+      "Bulk add, reprice, pause and delete thousands of sites, or edit them as a CSV",
+      "Sell blog posts, posts you write, second links and social shares as add-ons",
+      "Every site on sale is verified as the seller's own",
+      "Links are re-checked during a hold, with a full refund if one disappears",
+      "REST API, CLI and MCP",
+    ],
+    href: "/backlinks",
+    cta: "Browse the marketplace",
+    more: { href: "/dashboard/backlinks", label: "Sell on my sites" },
   },
   {
     id: "audit",

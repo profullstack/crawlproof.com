@@ -23,6 +23,15 @@ export interface ToolHints {
 }
 
 export const TOOL_HINTS: Record<string, ToolHints> = {
+  search_backlink_market: { title: "Search backlink marketplace", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  list_backlink_listings: { title: "List your backlink listings", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  add_backlink_listings: { title: "Add backlink listings in bulk", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  update_backlink_listings: { title: "Mass-edit backlink listings", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  delete_backlink_listings: { title: "Delete backlink listings", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  verify_backlink_listings: { title: "Verify site ownership", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  order_backlinks: { title: "Order backlink placements", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  list_backlink_orders: { title: "List backlink orders", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  update_backlink_order: { title: "Move a backlink order on", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   list_intent_watches: { title: "List buyer-intent watches", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   create_intent_watch: { title: "Create buyer-intent watch", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   run_intent_watch: { title: "Sweep buyer-intent watch", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },

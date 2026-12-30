@@ -1602,6 +1602,33 @@ export async function sendFeedbackResponseEmail(input: {
   return { sent: true };
 }
 
+/** Backlink marketplace order updates, to buyers and sellers. */
+export async function sendBacklinkEmail(input: {
+  to: string;
+  subject: string;
+  lines: string[];
+  url: string;
+}): Promise<{ sent: boolean; error?: string }> {
+  const c = client();
+  if (!c) return { sent: false, error: "RESEND_API_KEY not set" };
+  const promo = await receiptPromo(input.to);
+  const res = await c.send({
+    from: env.resendFrom,
+    to: input.to,
+    subject: input.subject,
+    html: emailShell({
+      title: escapeHtml(input.subject),
+      innerHtml: `<tr><td style="padding:24px 32px 0;"><h1 style="margin:0;font-size:20px;line-height:1.3;color:#e7e9ee;">${escapeHtml(input.subject)}</h1>
+${input.lines.map((l) => `<p style="margin:12px 0 0;font-size:14px;line-height:1.6;color:#9aa3b2;word-break:break-word;">${escapeHtml(l)}</p>`).join("\n")}</td></tr>
+<tr><td style="padding:22px 32px 24px;"><a href="${escapeHtml(input.url)}" style="display:inline-block;padding:12px 22px;background:#6ee7b7;color:#042f1a;text-decoration:none;border-radius:10px;font-weight:700;font-size:15px;">Open your orders</a></td></tr>
+<tr><td style="padding:16px 32px;">${promo.html}</td></tr>`,
+      footerNote: "You get this because you buy or sell on the CrawlProof backlink marketplace.",
+    }),
+  });
+  if (!res.sent) return { sent: false, error: res.error };
+  return { sent: true };
+}
+
 /** Weekly-monitoring renewal or lapse notice (CoinPay has no card on file, so each month is a fresh pay link). */
 export async function sendMonitorRenewalEmail(input: {
   to: string;

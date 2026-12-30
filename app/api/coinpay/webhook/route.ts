@@ -7,6 +7,7 @@ import { env } from "@/lib/env";
 import { findPack } from "@/lib/credits";
 import { recordPurchaseConversion } from "@/lib/affiliate/attribution";
 import { handleMonitorWebhook } from "@/lib/monitoring";
+import { handleBacklinkWebhook } from "@/lib/backlinks/orders";
 
 export const runtime = "nodejs";
 
@@ -118,6 +119,10 @@ export async function POST(req: Request) {
     // Weekly-monitoring months are their own ledger (monitor_payments).
     if (await handleMonitorWebhook(svc, evt, payload as unknown as Record<string, unknown>, isComplete ? "complete" : "fail")) {
       return NextResponse.json({ ok: true, monitor: true });
+    }
+    // So are backlink marketplace checkouts (bl_checkouts).
+    if (await handleBacklinkWebhook(evt, payload as unknown as Record<string, unknown>, isComplete ? "complete" : "fail")) {
+      return NextResponse.json({ ok: true, backlinks: true });
     }
     console.warn("[coinpay] no purchase for event", eventType, evt.paymentId, evt.sessionId);
     return NextResponse.json({ ok: true, settled: false, reason: "unknown payment" });

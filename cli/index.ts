@@ -1024,6 +1024,11 @@ ${ACTORS_USAGE}
       domain per 30 days). 'set <domain> --goal 40 --listed on' sets a goal
       and the public leaderboard listing. Needs an API token.
 
+  backlinks [search|list|add|set|delete|verify|orders|deliver|balance] [--json]
+      Backlink marketplace: 'add sites.txt --link 50 --post 120' lists a whole
+      file, 'set --all --percent 10' reprices everything, 'delete --all
+      --state paused --yes' clears out. Needs an API token.
+
   intent [watches|create|run|leads|reply|status] [--json]
       Buyer intent: people asking for what you sell on Reddit, HN, Stack
       Exchange, X, LinkedIn and review sites, ranked hot / worth engaging /
@@ -1118,6 +1123,14 @@ async function main() {
           write: (line: string) => process.stdout.write(`${line}\n`),
           error: (line: string) => console.error(line),
         });
+      }
+      case "backlinks": {
+        const { runBacklinks } = await import("../lib/backlinks/cli");
+        const { existsSync } = await import("node:fs");
+        return await runBacklinks(args.positional, args.flags as Record<string, string | boolean>, (method, path, body) => apiCall(args, method, path, body), {
+          write: (line: string) => process.stdout.write(`${line}\n`),
+          error: (line: string) => console.error(line),
+        }, (source) => (source === "-" ? readFileSync(0, "utf8") : existsSync(source) ? readFileSync(source, "utf8") : source));
       }
       case "intent": {
         const { runIntent } = await import("../lib/intent/cli");
