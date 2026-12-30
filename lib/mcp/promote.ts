@@ -2,7 +2,7 @@
 // agent write on-brand promo posts for a URL and publish them to the caller's
 // connected social accounts — reusing the same generatePitch + postViaAccount
 // pipeline as the in-app Promote feature. Auth (the crp_ user) is resolved by
-// the /api/mcp route's withMcpAuth verifier and arrives on extra.authInfo.
+// the /mcp route's withMcpAuth verifier and arrives on extra.authInfo.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import Anthropic from "@anthropic-ai/sdk";

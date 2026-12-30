@@ -57,7 +57,7 @@ export const gateway = createGateway({
   training: PAID_CRAWLERS,
   isPaidAgent: isPaidCrawler,
   // A refused crawler must be able to read what it is being asked to buy.
-  openPaths: [CRAWL_DOCS_PATH],
+  openPaths: [CRAWL_DOCS_PATH, "/mcp"],
   // A verified paying member (admin, pro/team, Profullstack Pass, or a credit
   // buyer) is never charged, including while the swarm gate is tripped. See
   // lib/crawl-member.ts.
@@ -116,7 +116,7 @@ export async function gate(request: Request): Promise<Response | undefined> {
   const family = crawlerFamily(request.headers.get("user-agent"));
   // Service APIs are independently authenticated. Don't throttle an entire
   // publisher's feed-serving integration as if it were a public page crawl.
-  const throttle = ad || path === "/crawl" || (family && !path.startsWith("/api/"));
+  const throttle = ad || path === "/crawl" || (family && !path.startsWith("/api/") && path !== "/mcp");
   if (throttle) {
     const refused = await limitCrawlRequest(request, family, ad ? "ad" : "page");
     if (refused) return refused;

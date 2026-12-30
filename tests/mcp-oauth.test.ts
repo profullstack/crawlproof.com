@@ -1,4 +1,4 @@
-// OAuth 2.1 for the MCP server at /api/mcp (lib/mcp-oauth.ts): discovery,
+// OAuth 2.1 for the MCP server at /mcp (lib/mcp-oauth.ts): discovery,
 // dynamic client registration, the consent POST, PKCE code exchange, refresh
 // rotation, revoke, and the MCP route itself (401 + WWW-Authenticate, OAuth
 // token works, an existing crp_ key still works).
@@ -62,7 +62,7 @@ const { GET: listGrants, DELETE: dropGrant } = await import("../app/api/oauth/gr
 const { POST: revoke } = await import("../app/api/oauth/revoke/route");
 const { GET: resourceMeta } = await import("../app/.well-known/oauth-protected-resource/route");
 const { GET: asMeta } = await import("../app/.well-known/oauth-authorization-server/route");
-const mcp = await import("../app/api/mcp/route");
+const mcp = await import("../app/mcp/route");
 const oauth = await import("@/lib/mcp-oauth");
 
 const O = "https://crawlproof.com";
@@ -87,7 +87,7 @@ async function newClient(redirect_uris = [CLAUDE, CHATGPT, "http://localhost:334
 }
 
 const req = (client_id: string, challenge: string, redirect = CLAUDE) => ({
-  response_type: "code", client_id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: "S256", state: "xyz", resource: `${O}/api/mcp`,
+  response_type: "code", client_id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: "S256", state: "xyz", resource: `${O}/mcp`,
 });
 
 async function authorize(clientId: string, challenge: string, redirect = CLAUDE) {
@@ -110,7 +110,7 @@ async function fullToken(redirect = CLAUDE) {
 }
 
 const rpc = (method: string, auth?: string, id = 1) =>
-  new Request(`${O}/api/mcp`, {
+  new Request(`${O}/mcp`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(auth ? { authorization: `Bearer ${auth}` } : {}) },
     body: JSON.stringify({ jsonrpc: "2.0", id, method, params: method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } : {} }),
@@ -130,7 +130,7 @@ beforeEach(() => {
 describe("discovery", () => {
   it("protected-resource metadata names the MCP URL exactly and this site as the AS", async () => {
     const r = await resourceMeta().json();
-    expect(r.resource).toBe(`${O}/api/mcp`);
+    expect(r.resource).toBe(`${O}/mcp`);
     expect(r.authorization_servers[0]).toBe(O);
   });
   it("authorization-server metadata advertises DCR, S256, code, refresh and public clients", async () => {
@@ -272,11 +272,11 @@ describe("token endpoint", () => {
   });
 });
 
-describe("/api/mcp", () => {
+describe("/mcp", () => {
   it("unauthenticated -> 401 with WWW-Authenticate resource_metadata", async () => {
     const res = await mcp.POST(rpc("initialize"));
     expect(res.status).toBe(401);
-    expect(res.headers.get("www-authenticate")).toContain(`resource_metadata="${O}/.well-known/oauth-protected-resource"`);
+    expect(res.headers.get("www-authenticate")).toContain(`resource_metadata="${O}/.well-known/oauth-protected-resource/mcp"`);
   });
   it("a bad or expired OAuth token -> 401", async () => {
     expect((await mcp.POST(rpc("tools/list", "crp_oat_nope"))).status).toBe(401);

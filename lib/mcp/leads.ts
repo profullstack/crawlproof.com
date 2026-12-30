@@ -24,7 +24,7 @@
 // different clients — so every tool takes an optional `project` (id, name or
 // site URL) and defaults to the only project when there is just one.
 //
-// Auth: the crp_ bearer token resolved by app/api/mcp/route.ts.
+// Auth: the crp_ bearer token resolved by app/mcp/route.ts.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
