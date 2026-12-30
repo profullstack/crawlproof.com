@@ -246,6 +246,7 @@ previous container rather than leaving the site down.
 ### 6. nginx + certificates
 
 ```sh
+cp ops/selfhost/server/nginx-crawlproof-upstream.conf /etc/nginx/conf.d/crawlproof-upstream.conf
 cp ops/selfhost/server/nginx-crawlproof.conf /etc/nginx/sites-available/crawlproof.com
 ln -s ../sites-available/crawlproof.com /etc/nginx/sites-enabled/
 nginx -t && systemctl reload nginx

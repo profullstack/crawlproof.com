@@ -92,6 +92,86 @@ health() {
   return 1
 }
 
+# No downtime: the app container is recreated in place, which used to answer 502 for
+# 20 to 30 seconds on every deploy. While that happens a second, web-only copy of the
+# new version (no worker, so no job runs twice) serves the site on BRIDGE_PORT.
+# nginx proxies to the upstream in UPSTREAM_CONF; switching is one line and a reload.
+# Anything missing or failing here means the old behaviour, never a failed deploy.
+BRIDGE_PORT=${BRIDGE_PORT:-3101}
+BRIDGE=crawlproof-app-bridge
+UPSTREAM_CONF=${UPSTREAM_CONF:-/etc/nginx/conf.d/crawlproof-upstream.conf}
+BRIDGED=""
+
+answers() { curl -fsS -m 10 -A 'crawlproof-deploy-health/1' -o /dev/null "http://127.0.0.1:$1/" 2>/dev/null; }
+
+point_nginx_at() {
+  local port=$1 old
+  old=$(cat "$UPSTREAM_CONF") || return 1
+  printf '# Written by deploy-app.sh: which copy of the app serves crawlproof.com.\nupstream crawlproof_app { server 127.0.0.1:%s; }\n' "$port" \
+    | sudo -n tee "$UPSTREAM_CONF" >/dev/null || return 1
+  if sudo -n nginx -t -q 2>/dev/null && sudo -n nginx -s reload 2>/dev/null; then sleep 5; return 0; fi
+  printf '%s\n' "$old" | sudo -n tee "$UPSTREAM_CONF" >/dev/null
+  return 1
+}
+
+# Let requests already inside a copy finish before it is stopped: nginx opens one
+# connection per request, so no connections to the port means nobody is waiting.
+DRAIN_TIMEOUT=${DRAIN_TIMEOUT:-120}
+drain() {
+  local port=$1 n=0 waited=0
+  while [ "$waited" -lt "$DRAIN_TIMEOUT" ]; do
+    n=$(ss -tnH state established "dst 127.0.0.1:$port" 2>/dev/null | wc -l)
+    [ "$n" -gt 0 ] || { log "Nothing left in flight on :$port after ${waited}s"; return 0; }
+    sleep 2; waited=$((waited + 2))
+  done
+  log "$n request(s) still open on :$port after ${DRAIN_TIMEOUT}s, going on"
+}
+
+bridge_up() {
+  local i
+  [ -f "$UPSTREAM_CONF" ] || { log "No $UPSTREAM_CONF: deploying with a short gap"; return 0; }
+  docker rm -f "$BRIDGE" >/dev/null 2>&1 || true
+  log "Starting the bridge copy on :$BRIDGE_PORT"
+  if ! compose run -d --no-deps --name "$BRIDGE" -p "127.0.0.1:$BRIDGE_PORT:3000" \
+       --entrypoint /usr/bin/tini app -- bun server.js >/dev/null; then
+    docker rm -f "$BRIDGE" >/dev/null 2>&1 || true
+    log "Bridge did not start: deploying with a short gap"; return 0
+  fi
+  for i in $(seq 1 60); do
+    if answers "$BRIDGE_PORT"; then
+      BRIDGED=1
+      if point_nginx_at "$BRIDGE_PORT"; then
+        log "Traffic is on the bridge copy"
+        drain "$APP_PORT"
+        return 0
+      fi
+      break
+    fi
+    sleep 2
+  done
+  log "Bridge not usable: deploying with a short gap"
+  BRIDGED=""
+  docker rm -f "$BRIDGE" >/dev/null 2>&1 || true
+}
+
+# Runs on every exit. The bridge is only removed once the real container answers and
+# has the traffic; if it does not answer, the bridge keeps the site up.
+bridge_down() {
+  local rc=$?
+  trap - EXIT
+  if [ -n "$BRIDGED" ]; then
+    if answers "$APP_PORT" && point_nginx_at "$APP_PORT"; then
+      drain "$BRIDGE_PORT"
+      docker stop -t 30 "$BRIDGE" >/dev/null 2>&1 || true
+      docker rm -f "$BRIDGE" >/dev/null 2>&1 || true
+      log "Traffic is back on the main container"
+    else
+      log "MAIN CONTAINER NOT ANSWERING: $BRIDGE keeps serving the site on :$BRIDGE_PORT"
+    fi
+  fi
+  exit "$rc"
+}
+
 case "${1:-}" in
   --status)
     compose ps
@@ -223,6 +303,9 @@ else
   log "Building"
   compose build app
 fi
+
+trap bridge_down EXIT
+bridge_up
 
 log "Starting"
 compose up -d "${UP_FLAGS[@]}"
