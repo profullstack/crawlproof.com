@@ -61,3 +61,25 @@ describe("writing in parts", () => {
     expect(write).toHaveBeenCalledTimes(3);
   });
 });
+
+import { parseKeywordLines } from "@/lib/lx/buyerJourneyKeywords";
+import { parseTopics, researchHostedTopics } from "@/lib/lx/keywordsResearch";
+
+describe("topics as plain lines", () => {
+  it("reads keyword lines and ignores chatter and unknown kinds", () => {
+    const o = parseKeywordLines("Here you go:\n1. comparison | commercial | \"Uptime tools vs cron jobs\"\nnonsense | commercial | a b c\nproblem_aware | informational | server keeps going down", { seedQuery: "s", offer: "o" });
+    expect(o.keyword_clusters.map((c) => c.keywords[0]!.keyword)).toEqual(["uptime tools vs cron jobs", "server keeps going down"]);
+  });
+  it("cleans topics and skips ones already covered", () => {
+    expect(parseTopics("Topics:\n1. **How to run a quiet forum**\n- how to run a quiet forum\n2. Short\n3. Picking your first forum moderators", new Set(["picking your first forum moderators"]))).toEqual(["how to run a quiet forum"]);
+  });
+  it("queues topics for a hosted blog without any paid lookup, and refuses a site it knows nothing about", async () => {
+    const inserted: unknown[] = [];
+    const db = { from: () => ({ select: () => ({ eq: () => ({ limit: async () => ({ data: [], error: null }) }) }), insert: async (r: unknown[]) => (inserted.push(...r), { error: null }) }) };
+    const site = { domain: "a.com", name: "A", description: "A bulletin board for people who restore radios.", publish_days: [1], publish_hour: 9, daily_article_count: 1 };
+    const write = vi.fn(async () => "1. How to clean an old radio dial\n2. Finding parts for tube radios today");
+    expect(await researchHostedTopics("s", site, db as never, write)).toEqual({ ok: true, inserted: 2, apiCost: 0 });
+    expect(inserted).toHaveLength(2);
+    expect((await researchHostedTopics("s", { ...site, description: "" }, db as never, write)).ok).toBe(false);
+  });
+});

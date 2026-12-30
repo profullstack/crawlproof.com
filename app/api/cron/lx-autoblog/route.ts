@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   // ============================================================
   const { data: activeSites, error: actErr } = await svc
     .from("lx_site")
-    .select("id")
+    .select("id, hosted_blog")
     .eq("status", "active")
     .or(CAN_PUBLISH);
   if (actErr) {
@@ -65,7 +65,8 @@ export async function POST(req: Request) {
       .select("id", { count: "exact", head: true })
       .eq("site_id", s.id as string)
       .eq("status", "queued");
-    if ((count ?? 0) < KEYWORD_TOPUP_THRESHOLD) {
+    // A hosted blog writes weekly, so a short queue lasts it a month.
+    if ((count ?? 0) < (s.hosted_blog ? 4 : KEYWORD_TOPUP_THRESHOLD)) {
       await enqueueKeywordResearch(s.id as string);
       topped_up++;
     }

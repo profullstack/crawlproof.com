@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 import { env } from "../env";
-import { generateStructuredOutput } from "./backendAi";
+import { generateBackendText } from "./backendAi";
 
 
 const KeywordIntent = z.enum([
@@ -331,17 +331,34 @@ export async function generateBuyerJourneyKeywordOpportunities(
   output: BuyerJourneyKeywordOutput;
   candidates: BuyerJourneyKeywordCandidate[];
 }> {
-  const generated = await generateStructuredOutput({
+  // One line per keyword. The full JSON report took a small model many minutes
+  // and held both c0mpute slots while articles waited.
+  const text = await generateBackendText({
     name: "buyer_journey_keyword_research",
-    schema: BuyerJourneyKeywordOutput,
-    system: BUYER_JOURNEY_KEYWORD_INSTRUCTIONS,
-    user: buildBuyerJourneyKeywordPrompt(input),
-    maxTokens: 5000,
-    openaiJsonSchema: BUYER_JOURNEY_KEYWORD_JSON_SCHEMA,
+    system: "You are an SEO strategist. You find searches people make on the way to a purchase: the problem, the comparison, the how-to, not only synonyms. Nothing misleading or fear-based. Answer only with lines in the form asked for.",
+    user: `${buildBuyerJourneyKeywordPrompt(input)}\n\nWrite 24 different search phrases of 3 to 8 words, one per line, best first, each in exactly this form:\nkind | intent | phrase\nkind is one of: ${ClusterType.options.join(", ")}\nintent is one of: ${KeywordIntent.options.join(", ")}`,
+    maxTokens: 900,
   });
+  const output = parseKeywordLines(text, input);
+  if (output.keyword_clusters.length === 0) throw new Error("no usable keyword lines in the answer");
+  return { output, candidates: flattenBuyerJourneyKeywords(output) };
+}
 
-  return {
-    output: generated.output,
-    candidates: flattenBuyerJourneyKeywords(generated.output),
-  };
+/** "kind | intent | phrase" lines to the report shape the ranking code reads. Earlier lines rank higher. */
+export function parseKeywordLines(text: string, input: Pick<BuyerJourneyKeywordInput, "seedQuery" | "offer">): BuyerJourneyKeywordOutput {
+  const clusters = new Map<BuyerJourneyClusterType, BuyerJourneyKeywordOutput["keyword_clusters"][number]>();
+  let n = 0;
+  for (const line of text.split("\n")) {
+    const cells = line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, "").split("|").map((c) => c.trim().replace(/^[`"*]+|[`"*]+$/g, ""));
+    if (cells.length < 3) continue;
+    const kind = ClusterType.safeParse(cells[0]!.toLowerCase());
+    const intent = KeywordIntent.safeParse(cells[1]!.toLowerCase());
+    const keyword = normalizeKeyword(cells[2]!);
+    const count = keyword.split(" ").length;
+    if (!kind.success || !intent.success || count < 2 || count > 12) continue;
+    const cluster = clusters.get(kind.data) ?? { cluster_name: kind.data, cluster_type: kind.data, why_it_matters: "", keywords: [] };
+    cluster.keywords.push({ keyword, intent: intent.data, priority: Math.max(1, 5 - Math.floor(n++ / 6)), content_angle: "", soft_product_pivot: "" });
+    clusters.set(kind.data, cluster);
+  }
+  return { seed_query: input.seedQuery, assumed_solution: input.offer, underlying_problem: "", searcher_stage: "mixed", openness_signals: [], keyword_clusters: [...clusters.values()], recommended_content_assets: [], ethical_notes: [] };
 }
