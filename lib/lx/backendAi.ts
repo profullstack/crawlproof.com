@@ -105,6 +105,18 @@ export async function generateStructuredOutput<T>(
   }
 }
 
+/** Plain text from c0mpute, for work split into steps small enough for an open model. */
+export async function generateBackendText(args: { name: string; system: string; user: string; maxTokens: number }): Promise<string> {
+  if (!c0mputeEnabled()) throw new Error("No backend AI provider: c0mpute is disabled (C0MPUTE_DISABLED).");
+  try {
+    const { value } = await backendRouter().run((p) => p.generate({ system: args.system, user: args.user, maxTokens: args.maxTokens, temperature: 0.5 }), { feature: args.name });
+    void recordAiSpend({ provider: "c0mpute", model: `c0mpute/${value.model}`, feature: args.name, inputTokens: value.usage.inputTokens, outputTokens: value.usage.outputTokens });
+    return value.text;
+  } catch (err) {
+    throw new Error(`Backend AI generation failed (${err instanceof Error ? err.message.replace(/^AI generation failed \(|\)$/g, "") : String(err)})`);
+  }
+}
+
 async function generateWithC0mpute<T>(
   args: StructuredOutputArgs<T>,
   provider: C0mputeProvider,

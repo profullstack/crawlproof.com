@@ -42,7 +42,7 @@ import {
   uploadImage,
   validateInternalLinks,
 } from "./articleGen";
-import { generateStructuredOutput } from "./backendAi";
+import { writeArticleInParts } from "./articleParts";
 import { env } from "../env";
 import { SCAN_CREDITS } from "@/lib/credits";
 
@@ -177,19 +177,15 @@ export async function generateGuestPost(
   type ArticleOutput = z.infer<typeof ArticleSchema>;
   let article: ArticleOutput;
   try {
-    const generated = await generateStructuredOutput({
-      name: "lx_guest_post",
-      schema: ArticleSchema,
-      system: buildSystemPrompt(),
-      user: buildGuestUserPrompt({ target, author, topic }),
-      anthropic,
-      openai,
-      anthropicModel: CLAUDE_MODEL,
-      // See articleGen: reasoning tokens share this ceiling on Opus 5.
-      maxTokens: 64000,
-      anthropicCacheSystemPrompt: true,
-    });
-    article = normalizeArticleOutput(generated.output);
+    article = normalizeArticleOutput(
+      await writeArticleInParts({
+        topic,
+        brand: { domain: target.domain, description: target.description ?? "" },
+        audience: target.target_audiences.length ? target.target_audiences.join(", ") : target.niche?.trim() || "people researching this topic",
+        links: [],
+        credit: { url: `https://${author.domain}`, name: author.domain },
+      }),
+    );
   } catch (err) {
     await refundCredit(supabase, author.user_id);
     return {
