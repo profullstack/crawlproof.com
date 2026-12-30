@@ -114,6 +114,19 @@ point_nginx_at() {
   return 1
 }
 
+# Let requests already inside a copy finish before it is stopped: nginx opens one
+# connection per request, so no connections to the port means nobody is waiting.
+DRAIN_TIMEOUT=${DRAIN_TIMEOUT:-120}
+drain() {
+  local port=$1 n=0 waited=0
+  while [ "$waited" -lt "$DRAIN_TIMEOUT" ]; do
+    n=$(ss -tnH state established "dst 127.0.0.1:$port" 2>/dev/null | wc -l)
+    [ "$n" -gt 0 ] || { log "Nothing left in flight on :$port after ${waited}s"; return 0; }
+    sleep 2; waited=$((waited + 2))
+  done
+  log "$n request(s) still open on :$port after ${DRAIN_TIMEOUT}s, going on"
+}
+
 bridge_up() {
   local i
   [ -f "$UPSTREAM_CONF" ] || { log "No $UPSTREAM_CONF: deploying with a short gap"; return 0; }
@@ -129,7 +142,7 @@ bridge_up() {
       BRIDGED=1
       if point_nginx_at "$BRIDGE_PORT"; then
         log "Traffic is on the bridge copy"
-        sleep 5 # requests already inside the old container
+        drain "$APP_PORT"
         return 0
       fi
       break
@@ -148,7 +161,7 @@ bridge_down() {
   trap - EXIT
   if [ -n "$BRIDGED" ]; then
     if answers "$APP_PORT" && point_nginx_at "$APP_PORT"; then
-      sleep 10
+      drain "$BRIDGE_PORT"
       docker stop -t 30 "$BRIDGE" >/dev/null 2>&1 || true
       docker rm -f "$BRIDGE" >/dev/null 2>&1 || true
       log "Traffic is back on the main container"
