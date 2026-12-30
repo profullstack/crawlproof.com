@@ -50,6 +50,7 @@ type ArticleRow = {
     target_audiences: string[] | null;
     domain: string | null;
     banner_style: string | null;
+    hosted_blog?: boolean | null;
   } | null;
 };
 
@@ -75,7 +76,7 @@ export async function repairMissingArticleImages(
   let query = supabase
     .from("lx_article")
     .select(
-      "id, site_id, slug, title, excerpt, meta_description, tags, image_url, content_markdown, lx_site!lx_article_site_id_fkey(niche, target_audiences, domain, banner_style)",
+      "id, site_id, slug, title, excerpt, meta_description, tags, image_url, content_markdown, lx_site!lx_article_site_id_fkey(niche, target_audiences, domain, banner_style, hosted_blog)",
     )
     .gte("created_at", since)
     .or("image_url.is.null,content_markdown.like.*INLINE_IMAGE_PENDING*")
@@ -100,7 +101,8 @@ export async function repairMissingArticleImages(
 
     // Hero. Rebuilt from stored columns, so it comes out equivalent to
     // what the original run would have produced.
-    if (!heroUrl) {
+    // Hosted blogs publish without one on purpose (see generateArticle).
+    if (!heroUrl && !site?.hosted_blog) {
       try {
         const bytes = await generateImage({
           title: row.title,

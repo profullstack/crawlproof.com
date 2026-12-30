@@ -33,6 +33,13 @@ describe("writing in parts", () => {
     expect(a.slug).toBe("how-to-keep-a-small-forum-alive");
     expect(a.markdown_body.match(/^## /gm)).toHaveLength(6);
   });
+  it("writes a section again when it holds a blank to fill in", async () => {
+    let n = 0;
+    const write = vi.fn(async ({ name }: { name: string }) => (name === "lx_outline" ? OUTLINE : ++n === 1 ? `${body} Sign it with your company name.` : `${body} Keep a todo list. [Your guide](https://evil.com)`));
+    const a = await writeArticleInParts({ ...input, links: [] }, write);
+    expect(write).toHaveBeenCalledTimes(1 + 6 + 1);
+    expect(a.markdown_body).not.toContain("company name");
+  });
   it("always credits a guest author", async () => {
     const a = await writeArticleInParts({ ...input, links: [], credit: { url: "https://g.com", name: "g.com" } }, async ({ name }) => (name === "lx_outline" ? OUTLINE : body));
     expect(a.markdown_body).toContain("[g.com](https://g.com)");

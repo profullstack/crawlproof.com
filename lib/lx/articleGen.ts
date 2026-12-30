@@ -64,6 +64,7 @@ type SiteRow = {
   description: string;
   internal_links_per_article: number;
   backlinks_enabled: boolean;
+  hosted_blog?: boolean | null;
   external_links_per_article: number;
   banner_style: BannerStyle | null;
 };
@@ -989,7 +990,7 @@ export async function generateArticle(
   const { data: site } = await supabase
     .from("lx_site")
     .select(
-      "id, user_id, project_id, domain, blog_root_url, niche, target_audiences, description, internal_links_per_article, backlinks_enabled, external_links_per_article, banner_style, status",
+      "id, user_id, project_id, domain, blog_root_url, niche, target_audiences, description, internal_links_per_article, hosted_blog, backlinks_enabled, external_links_per_article, banner_style, status",
     )
     .eq("id", siteId)
     .maybeSingle();
@@ -1296,6 +1297,9 @@ export async function generateArticle(
   ).fill(null);
   await Promise.all([
     (async () => {
+      // The image model answers a database article with a coffee mug. On a
+      // hosted blog no picture is better than that one.
+      if (typedSite.hosted_blog) return;
       try {
         const bytes = await generateImage({
           title: article.title,

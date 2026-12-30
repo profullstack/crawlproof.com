@@ -31,9 +31,13 @@ const plain = (s: string) => s.replace(/^\s*(?:[-*•#]+|\d+[.)])\s*/, "").repla
 const SYSTEM = [
   "You write practical blog articles for people who do the work. Plain, specific sentences.",
   "Never invent facts: no statistics, percentages, prices, dates, studies, quotes, customer stories or product features that you were not given.",
+  "Never leave a blank for somebody to fill in, such as [your name] or \"your company name\".",
   "Say \"for example\" when a situation is made up. No hype, no filler such as \"in today's world\".",
   "Answer with only what is asked for. No preamble, no comments about the task.",
 ].join("\n");
+
+/** Template copy a small model leaves behind; the section is written again rather than failing the article. */
+export const PLACEHOLDER = /lorem ipsum|\[(?:insert|your (?:name|company|brand|product|link))\b[^\]]*\](?!\()|\binsert (?:your |the )?(?:text|name|content|logo|image|link) here\b|\byour (?:company|business|brand|product) name\b/i;
 
 /** TITLE / SUMMARY / six section lines, however the model decorates them. */
 export function parseOutline(text: string): { title: string; summary: string; sections: string[] } | null {
@@ -144,7 +148,7 @@ async function writeParts(input: PartsInput, write: WriteText): Promise<ArticleO
         ].filter(Boolean).join("\n\n"),
         maxTokens: 900,
       }), link?.url ?? null);
-      return words(text) >= 110 ? text : null;
+      return words(text) >= 110 && !PLACEHOLDER.test(text) ? text : null;
     }, `section ${i + 1}`);
     bodies.push(body);
     before = clip(body.replace(/\s+/g, " ").slice(-220), 220);
