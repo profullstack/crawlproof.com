@@ -45,30 +45,40 @@ export function c0mputeEnabled(): boolean {
 }
 
 let router: AiRouter | null = null;
+let stepRouter: AiRouter | null = null;
 function backendRouter(): AiRouter {
-  if (router) return router;
+  return (router ??= makeRouter({}));
+}
+/**
+ * Writing is many short calls, so it gets its own places and short limits. In
+ * the shared queue it waited behind fifty DNS audits, each holding one of two
+ * places for minutes, and no article moved.
+ */
+function writingRouter(): AiRouter {
+  return (stepRouter ??= makeRouter({ concurrency: 2, timeoutMs: 240_000, stallMs: 60_000 }));
+}
+function makeRouter(limits: { concurrency?: number; timeoutMs?: number; stallMs?: number }): AiRouter {
   const models = (process.env.C0MPUTE_MODELS ?? process.env.C0MPUTE_MODEL ?? "")
     .split(",")
     .map((m) => m.trim())
     .filter(Boolean);
   const num = (v?: string) => (v && Number.isFinite(Number(v)) ? Number(v) : undefined);
-  router = new AiRouter({
+  return new AiRouter({
     primary: c0mputeEnabled()
       ? [
           new C0mputeProvider({
             apiKey: process.env.C0MPUTE_API_KEY,
             baseUrl: process.env.C0MPUTE_URL,
             ...(models.length ? { models } : {}),
-            concurrency: num(process.env.C0MPUTE_CONCURRENCY),
-            stallMs: num(process.env.C0MPUTE_STALL_MS),
+            concurrency: limits.concurrency ?? num(process.env.C0MPUTE_CONCURRENCY),
+            stallMs: limits.stallMs ?? num(process.env.C0MPUTE_STALL_MS),
             // Articles run to thousands of tokens on CPU nodes.
-            timeoutMs: num(process.env.C0MPUTE_TIMEOUT_MS) ?? 900_000,
+            timeoutMs: limits.timeoutMs ?? num(process.env.C0MPUTE_TIMEOUT_MS) ?? 900_000,
           }),
         ]
       : [],
     fallback: [],
   });
-  return router;
 }
 
 export function backendAiStatus() {
@@ -109,7 +119,7 @@ export async function generateStructuredOutput<T>(
 export async function generateBackendText(args: { name: string; system: string; user: string; maxTokens: number }): Promise<string> {
   if (!c0mputeEnabled()) throw new Error("No backend AI provider: c0mpute is disabled (C0MPUTE_DISABLED).");
   try {
-    const { value } = await backendRouter().run((p) => p.generate({ system: args.system, user: args.user, maxTokens: args.maxTokens, temperature: 0.5 }), { feature: args.name });
+    const { value } = await writingRouter().run((p) => p.generate({ system: args.system, user: args.user, maxTokens: args.maxTokens, temperature: 0.5 }), { feature: args.name });
     void recordAiSpend({ provider: "c0mpute", model: `c0mpute/${value.model}`, feature: args.name, inputTokens: value.usage.inputTokens, outputTokens: value.usage.outputTokens });
     return value.text;
   } catch (err) {
