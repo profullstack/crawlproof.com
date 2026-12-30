@@ -6,14 +6,17 @@
 //   tag       the CrawlProof stats tag of one of the seller's own projects
 // The meta or tag on the listed page itself proves that page only.
 
-import { resolveTxt } from "node:dns/promises";
+import { Resolver } from "node:dns/promises";
 import { fetchPage, provesOwnership, type Fetcher } from "./page";
 
 export type Proof = { ok: true; scope: "domain" | "page" } | { ok: false; error: string };
 
 async function txt(name: string): Promise<string[]> {
   try {
-    return (await resolveTxt(name)).map((parts) => parts.join("").trim());
+    // A new resolver each time: the shared one remembers "no such record" for up
+    // to 30 minutes, so a seller who checked, added the record and checked again
+    // was told it was still missing.
+    return (await new Resolver({ timeout: 5000, tries: 2 }).resolveTxt(name)).map((parts) => parts.join("").trim());
   } catch {
     return [];
   }
