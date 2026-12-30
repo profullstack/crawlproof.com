@@ -16,6 +16,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type OpenAI from "openai";
 import type Anthropic from "@anthropic-ai/sdk";
+import { writeArticleInParts } from "./articleParts";
 import { c0mputeImage } from "@/lib/ai/c0mputeImage";
 // The SDK's zod helper imports from "zod/v4" internally and calls
 // z.toJSONSchema() — a v4-only API. Importing plain "zod" gives v3
@@ -142,7 +143,7 @@ export const ArticleSchema = z.object({
     .default([]),
 });
 
-type ArticleOutput = z.infer<typeof ArticleSchema>;
+export type ArticleOutput = z.infer<typeof ArticleSchema>;
 
 function truncateText(input: string, max: number): string {
   const s = input.trim().replace(/\s+/g, " ");
@@ -1152,19 +1153,6 @@ export async function generateArticle(
   // Fetched once and reused across attempts.
   const priorBodies = await fetchPriorBodies(supabase, typedSite.id);
   const offeredExchangeUrls = new Set(exchangeCandidates.map((c) => c.url));
-  const basePrompt = buildUserPrompt({
-    site: typedSite,
-    keyword: keyword.keyword,
-    keywordMeta: {
-      articleType: keyword.article_type,
-      customInstructions: keyword.custom_instructions,
-    },
-    candidates,
-    linkSlots,
-    exchangeCandidates,
-    exchangeSlots,
-    exchangeRelaxed,
-  });
 
   // Generate the article body, re-running once with the gate's complaints if
   // the first draft is not publishable. Gating happens BEFORE image
@@ -1176,25 +1164,18 @@ export async function generateArticle(
   for (let attempt = 1; attempt <= MAX_GENERATION_ATTEMPTS; attempt++) {
     let candidate: ArticleOutput;
     try {
-      const generated = await generateStructuredOutput({
-        name: "lx_article",
-        schema: ArticleSchema,
-        system: buildSystemPrompt(),
-        user:
-          violations.length > 0
-            ? buildRepairPrompt(basePrompt, violations)
-            : basePrompt,
-        anthropic,
-        openai,
-        anthropicModel: CLAUDE_MODEL,
-        // 3,200–4,500 words ≈ ~18k–25k output tokens. JSON escape overhead
-        // can push that another 30%, and on Opus 5 / gpt-5.6 the model's
-        // reasoning tokens come out of the same ceiling. 64k keeps headroom
-        // for both; the call streams, so the size costs no timeout risk.
-        maxTokens: 64000,
-        anthropicCacheSystemPrompt: true,
+      const draft = await writeArticleInParts({
+        topic: keyword.keyword,
+        brand: { domain: typedSite.domain, description: typedSite.description ?? "" },
+        audience: typedSite.target_audiences.length ? typedSite.target_audiences.join(", ") : typedSite.niche?.trim() || "people researching this topic",
+        instructions: keyword.custom_instructions,
+        links: [
+          ...candidates.slice(0, linkSlots).map((c) => ({ url: c.url, about: c.title ?? c.description ?? c.url })),
+          ...exchangeCandidates.slice(0, exchangeSlots).map((c) => ({ url: c.url, about: c.title, partner: true })),
+        ],
+        fix: violations,
       });
-      candidate = normalizeArticleOutput(generated.output);
+      candidate = normalizeArticleOutput(draft);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       // Provider monthly caps (e.g. Anthropic HTTP 400 "specified API usage
