@@ -191,6 +191,28 @@ export const EXCHANGE: ExchangeSection[] = [
     ],
   },
   {
+    id: "backlinks",
+    title: "Buy or sell backlinks",
+    intro: "Links and blog posts on sites whose owners have proved they run them. Payment is held until the link is live.",
+    side: "buy",
+    items: [
+      {
+        id: "buy-backlinks",
+        name: "Buy links and posts",
+        blurb: "Pick sites by rating, niche and price, and pay for all of them at once.",
+        price: null,
+        href: "/backlinks",
+      },
+      {
+        id: "sell-backlinks",
+        name: "Sell on your sites",
+        blurb: "Paste your list of domains, price them in bulk, and take orders for links and blog posts.",
+        price: null,
+        href: "/dashboard/backlinks",
+      },
+    ],
+  },
+  {
     id: "earn",
     title: "Sell your spare hardware",
     intro: "The other side of the exchange: your idle machine rents itself out while you sleep.",

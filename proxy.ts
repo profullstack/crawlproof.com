@@ -104,7 +104,9 @@ export async function proxy(request: NextRequest) {
   if (isApp && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.searchParams.set("redirect", path);
+    // Keep the query: an order link carries the sites the visitor ticked.
+    url.search = "";
+    url.searchParams.set("redirect", `${path}${request.nextUrl.search}`);
     // 302 (Found) — temporary redirect: the resource exists but the user must
     // authenticate first. Using an explicit status avoids relying on the
     // Next.js default and keeps caches from storing the redirect permanently.

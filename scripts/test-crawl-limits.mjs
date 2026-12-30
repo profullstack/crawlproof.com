@@ -7,6 +7,8 @@ const name = `crawlproof-rate-test-${process.pid}`;
 let redis;
 try {
   execFileSync('docker', ['run', '-d', '--rm', '--name', name, '-p', '127.0.0.1::6379', 'redis:8-alpine'], { stdio: 'pipe' });
+  // The port is open before Redis answers; on a busy box the first command would hit a closed socket.
+  execFileSync('docker', ['exec', name, 'sh', '-c', 'for i in $(seq 100); do redis-cli ping 2>/dev/null | grep -q PONG && exit 0; sleep 0.2; done; exit 1'], { stdio: 'pipe' });
   const mapping = execFileSync('docker', ['port', name, '6379/tcp'], { encoding: 'utf8' }).trim();
   redis = new Redis(`redis://${mapping}`, { maxRetriesPerRequest: 1, connectTimeout: 2000 });
   const args = ['semrushbot:ad', 3600, 12, 60_000, 600, 3_600_000];

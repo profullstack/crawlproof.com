@@ -24,6 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // Hub for the five free scanners — the three that need an account had no
     // inbound link anywhere before this page existed.
     { url: `${base}/exchange`, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${base}/backlinks`, changeFrequency: "daily", priority: 0.9 },
     { url: `${base}/tools`, changeFrequency: "monthly", priority: 0.9 },
     { url: `${base}/get-guide`, changeFrequency: "monthly", priority: 0.9 },
     { url: `${base}/about`, changeFrequency: "monthly", priority: 0.7 },
