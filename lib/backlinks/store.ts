@@ -88,14 +88,22 @@ export function parseSelection(raw: unknown): Selection {
 }
 
 export async function verifyToken(ownerId: string): Promise<string> {
-  const svc = serviceClient();
-  const read = async () => (await svc.from("bl_sellers").select("verify_token").eq("owner_id", ownerId).maybeSingle()).data?.verify_token as string | undefined;
-  const have = await read();
-  if (have) return have;
-  await svc.from("bl_sellers").upsert({ owner_id: ownerId, verify_token: randomBytes(16).toString("hex") }, { onConflict: "owner_id", ignoreDuplicates: true });
-  const made = await read();
-  if (!made) throw new BacklinkError("Could not create your verification token. Try again.", 500);
-  return made;
+  const sellers = () => serviceClient().from("bl_sellers");
+  const have = await sellers().select("verify_token").eq("owner_id", ownerId).maybeSingle();
+  if (have.data) return have.data.verify_token as string;
+  // Take the token from the write itself. While a page renders, Next answers a
+  // repeated GET from its first response, so reading back the same way still
+  // says "no row" and crashed every seller's first visit.
+  const made = await sellers()
+    .upsert({ owner_id: ownerId, verify_token: randomBytes(16).toString("hex") }, { onConflict: "owner_id", ignoreDuplicates: true })
+    .select("verify_token")
+    .maybeSingle();
+  if (made.data) return made.data.verify_token as string;
+  // Another request won the race. A different select is a different URL, so this one is really sent.
+  const other = await sellers().select("owner_id, verify_token").eq("owner_id", ownerId).maybeSingle();
+  if (other.data) return other.data.verify_token as string;
+  console.error("[backlinks] verify token:", (other.error ?? made.error ?? have.error)?.message ?? "no row");
+  throw new BacklinkError("Could not create your verification token. Try again.", 500);
 }
 
 /** Mass create from pasted text or a list of objects. */
