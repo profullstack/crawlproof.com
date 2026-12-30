@@ -12,7 +12,7 @@ export const metadata = {
 };
 
 /**
- * The OAuth 2.1 authorization endpoint for the MCP server at /api/mcp.
+ * The OAuth 2.1 authorization endpoint for the MCP server at /mcp.
  * Validates the request (unknown client or redirect is shown here, never
  * followed), sends a signed-out visitor through /login and back, then asks the
  * signed-in user to allow or deny. The form posts to /api/oauth/authorize.

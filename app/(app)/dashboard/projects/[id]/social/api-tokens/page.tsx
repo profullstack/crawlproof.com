@@ -80,7 +80,7 @@ export default async function ApiTokensPage({
           <h2 className="text-lg font-semibold">Connected apps</h2>
           <p className="mt-1 text-sm text-[var(--color-muted)]">
             ChatGPT, claude.ai and Claude Code need no token: add{" "}
-            <code>{`${process.env.NEXT_PUBLIC_SITE_URL ?? "https://crawlproof.com"}/api/mcp`}</code> as a
+            <code>{`${process.env.NEXT_PUBLIC_SITE_URL ?? "https://crawlproof.com"}/mcp`}</code> as a
             connector and sign in when asked (OAuth 2.1). Apps you allowed are listed here; disconnecting one stops
             its access at once.
           </p>
@@ -93,7 +93,7 @@ export default async function ApiTokensPage({
 
 function McpServerSection() {
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? "https://crawlproof.com";
-  const mcpUrl = `${site}/api/mcp`;
+  const mcpUrl = `${site}/mcp`;
   const agentConfig = `{
   "mcpServers": {
     "crawlproof": {

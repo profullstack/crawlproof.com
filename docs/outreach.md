@@ -77,7 +77,7 @@ re-enters mid-funnel on every tick.
 
 ## Tools
 
-Mounted on the existing MCP server at `https://crawlproof.com/api/mcp`
+Mounted on the existing MCP server at `https://crawlproof.com/mcp`
 (`Authorization: Bearer crp_…`). Seven tools, one per verb — the channel
 (email or Reddit) is a parameter, not a separate tool. Each takes an optional
 `project` (id, name, or site URL) and defaults to the only project when there

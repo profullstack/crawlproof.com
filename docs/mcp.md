@@ -4,7 +4,7 @@ A real [Model Context Protocol](https://modelcontextprotocol.io) server, built
 on the official `@modelcontextprotocol/sdk` (via the `mcp-handler` Next adapter)
 and mounted on the existing app — **no separate service**.
 
-- **Endpoint:** `https://crawlproof.com/api/mcp`
+- **Endpoint:** `https://crawlproof.com/mcp`
 - **Transport:** Streamable HTTP
 - **Auth:** `Authorization: Bearer crp_…` — a CrawlProof API token. Mint one in
   the app under **Social → API tokens** (server action `createApiToken`). The
@@ -19,7 +19,7 @@ header, e.g.:
 {
   "mcpServers": {
     "crawlproof": {
-      "url": "https://crawlproof.com/api/mcp",
+      "url": "https://crawlproof.com/mcp",
       "headers": { "Authorization": "Bearer crp_xxxxxxxx" }
     }
   }
@@ -33,7 +33,7 @@ For clients that only speak stdio, bridge with `mcp-remote`:
   "mcpServers": {
     "crawlproof": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://crawlproof.com/api/mcp",
+      "args": ["-y", "mcp-remote", "https://crawlproof.com/mcp",
                "--header", "Authorization: Bearer crp_xxxxxxxx"]
     }
   }
@@ -46,14 +46,14 @@ The Streamable-HTTP transport **requires** `Accept: application/json, text/event
 
 ```bash
 # list tools
-curl -s https://crawlproof.com/api/mcp \
+curl -s https://crawlproof.com/mcp \
   -H "Authorization: Bearer $CRAWLPROOF_MCP_TOKEN" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
 # write + post in one call
-curl -s https://crawlproof.com/api/mcp \
+curl -s https://crawlproof.com/mcp \
   -H "Authorization: Bearer $CRAWLPROOF_MCP_TOKEN" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
@@ -105,4 +105,4 @@ per-account summary (posted → URL, or queued, or the error).
 
 Each capability is a module that registers its tools onto the SDK server. Add a
 `registerXxxTools(server)` (see `lib/mcp/promote.ts`) and call it in the
-`createMcpHandler` initializer in `app/api/mcp/route.ts`.
+`createMcpHandler` initializer in `app/mcp/route.ts`.

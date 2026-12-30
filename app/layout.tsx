@@ -123,7 +123,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className="dark">
       <head>
         {/* WebMCP (@profullstack/webmcp): site_info and open_page for the AI agent in the
-            visitor's browser. /api/mcp takes a crp_ Bearer token only, so it is not bridged. */}
+            visitor's browser. /mcp takes a crp_ Bearer token only, so it is not bridged. */}
         <script
           type="module"
           data-webmcp=""
