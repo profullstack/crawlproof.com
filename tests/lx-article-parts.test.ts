@@ -39,20 +39,21 @@ describe("writing in parts", () => {
     expect(a.used_internal_link_urls).toEqual(["https://g.com"]);
   });
   it("writes two articles at a time, and a failure frees its place", async () => {
+    // An article makes one call at a time, so calls in flight = articles being written.
     let now = 0, most = 0, n = 0;
     const one = () => {
       const fail = n++ === 0;
-      let first = true;
       return writeArticleInParts({ ...input, links: [] }, async ({ name }) => {
-        if (first) { first = false; most = Math.max(most, ++now); }
+        most = Math.max(most, ++now);
         await new Promise((r) => setTimeout(r, 1));
+        now--;
         if (fail) throw new Error("x");
         return name === "lx_outline" ? OUTLINE : body;
-      }).finally(() => { now--; });
+      });
     };
     const done = await Promise.allSettled(Array.from({ length: 6 }, one));
     expect(done.filter((d) => d.status === "fulfilled")).toHaveLength(5);
-    expect(most).toBeLessThanOrEqual(2);
+    expect(most).toBe(2);
   });
   it("gives up with the provider's error instead of looping", async () => {
     const write = vi.fn(async () => { throw new Error("c0mpute down"); });
