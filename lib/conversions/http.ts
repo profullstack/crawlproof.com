@@ -45,7 +45,8 @@ export async function projectFlags(site: string): Promise<ProjectFlags> {
   projects.set(site, (data as ProjectFlags) ?? null);
   return (data as ProjectFlags) ?? null;
 }
-export const forgetProject = (site: string) => projects.set(site, null);
+/** After a switch is flipped: this process asks again at once, the others within 30 seconds. */
+export const forgetProject = (site: string) => projects.delete(site);
 export const siteId = z.guid();
 
 /** The tracker's own bot rule. Crawlers are never eligible and never counted. */

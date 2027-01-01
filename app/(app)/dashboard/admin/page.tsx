@@ -116,6 +116,20 @@ export default async function AdminPage() {
       </section>
 
       <section className="card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold">Conversions</h2>
+            <p className="mt-1 text-sm text-[var(--color-muted)]">
+              Offers, referral budgets, pauses, reviews and machine sales across our sites.
+            </p>
+          </div>
+          <a href="/dashboard/admin/conversions" className="btn btn-primary whitespace-nowrap">
+            Open conversions →
+          </a>
+        </div>
+      </section>
+
+      <section className="card p-5">
         <h2 className="text-lg font-semibold">Grant credits</h2>
         <GrantCreditsForm />
       </section>

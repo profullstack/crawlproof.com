@@ -218,7 +218,7 @@
   {"host":"talk.bizarre.pit.world","canonical":"talk.bizarre.pit.world","project_id":"3d5fae7a-fba9-4017-96ef-e16a21b47ebb","repo":null,"group":"community","class":"unreviewed","routes":[]},
   {"host":"talk.politics.pit.world","canonical":"talk.politics.pit.world","project_id":"639a63c7-4315-478e-b813-961e11b2f3e8","repo":null,"group":"sensitive","class":"sensitive","routes":[]},
   {"host":"talk.religion.pit.world","canonical":"talk.religion.pit.world","project_id":"42296464-be63-4fda-ac38-090f167acae1","repo":null,"group":"sensitive","class":"sensitive","routes":[]},
-  {"host":"tavi.pit.world","canonical":"tavi.pit.world","project_id":"bf8057dd-3b0d-4ee9-ad1d-40588e0b1993","repo":"tavi","group":"developer","class":"reviewed","routes":[{"key":"tutorial-complete","pattern":"/starter"}]},
+  {"host":"tavi.pit.world","canonical":"tavi.pit.world","project_id":"bf8057dd-3b0d-4ee9-ad1d-40588e0b1993","repo":"tavi","group":"developer","class":"reviewed","routes":[{"key":"guide-end","pattern":"/docs"}]},
   {"host":"threatcrush.com","canonical":"threatcrush.com","project_id":"09d382f0-1b98-4d28-b360-78eaf4e030f2","repo":"threatcrush","group":"community","class":"unreviewed","routes":[]},
   {"host":"tipoffwatch.com","canonical":"tipoffwatch.com","project_id":"6b0f55e8-5760-430e-a988-ee04b7519d11","repo":"tipoffwatch.com","group":"community","class":"unreviewed","routes":[]},
   {"host":"tleehealth.pwa.pit.world","canonical":"tleehealth.pwa.pit.world","project_id":"3864e427-22f4-4618-bc85-9966f9e41346","repo":"tleehealth.com","group":"sensitive","class":"sensitive","routes":[]},

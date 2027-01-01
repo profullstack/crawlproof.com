@@ -89,6 +89,9 @@ export type GatewaySale = {
 };
 export type GatewayEvent = { type: string; userAgent?: string; network?: string | null; quoteId?: string | null; sku?: string; ref?: string | null; fulfillmentId?: string; [k: string]: unknown };
 
+export { createBuyer, memorySpendStore } from "./buyer";
+export type { Authority, SpendStore } from "./buyer";
+
 export function createMachineReporter(o: {
   gatewayId: string; secret: string; baseUrl?: string; outbox?: Outbox; gatewayVersion?: string; sku?: string;
   fetch?: typeof fetch; flushMs?: number; now?: () => number; onError?: (e: unknown) => void;
@@ -126,6 +129,8 @@ export function createMachineReporter(o: {
     try {
       const actor = actorClass(e.userAgent);
       if (e.type === "challenge") { count("eligible", actor, e.sku ?? o.sku); if (e.quoteId) void Promise.resolve(box.add(clean({ type: "challenge", at: now(), quoteId: e.quoteId, actor, sku: e.sku ?? o.sku ?? "crawl_pass" }))).catch(warn); }
+      // Its first settlement answer was lost, so onSale never ran. CrawlProof keeps one per ref.
+      else if (e.type === "recovered" && e.sale) void onSale(e.sale as GatewaySale);
       else if (e.type === "fulfilled" || e.type === "refund") void Promise.resolve(box.add(clean({ type: e.type, at: now(), ref: e.ref, fulfillmentId: e.fulfillmentId, usdCents: e.usdCents }))).catch(warn);
       else if (COUNTED[e.type]) { count(COUNTED[e.type], actor, e.sku ?? "", e.network ?? ""); if (e.type === "free_use" || e.type === "pass_use") count("eligible", actor, e.sku ?? o.sku); }
     } catch (x) { warn(x); }

@@ -10,6 +10,7 @@ export function StatsSubnav({ projectId }: { projectId: string }) {
     { label: "Integrations", href: `/dashboard/projects/${projectId}/stats/integrations` },
     { label: "Careers", href: `/dashboard/projects/${projectId}/stats/careers` },
     { label: "Feedback", href: `/dashboard/projects/${projectId}/stats/feedback` },
+    { label: "Conversions", href: `/dashboard/projects/${projectId}/stats/conversions` },
   ];
 
   return (

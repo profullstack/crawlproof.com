@@ -203,10 +203,10 @@ const snippet = `(function(){
           .then(function(j){
             if (!j || j.v !== 1 || !j.enabled || !j.routes || mine !== asked || !granted) return;
             lsSet('crawlproof.active', getSessionId());
-            var path = location.pathname.replace(/\/+$/, '').split('/');
+            var path = location.pathname.replace(/\\/+$/, '').split('/');
             cv.route = null;
             for (var i = 0; i < j.routes.length && !cv.route; i++) {
-              var p = j.routes[i].pattern.replace(/\/+$/, '').split('/'), hit = true;
+              var p = j.routes[i].pattern.replace(/\\/+$/, '').split('/'), hit = true;
               for (var n = 0; n < p.length && hit; n++) {
                 if (p[n] === '**') { n = -1; break; }
                 hit = p[n] === '*' ? !!path[n] : p[n] === path[n];
