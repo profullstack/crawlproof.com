@@ -98,7 +98,7 @@ Every call can fail. The sale must go on without it.
 | | |
 |---|---|
 | `bun run test` | Rules, signing, manifest, size budgets, reporter, buyer limits |
-| `bun scripts/test-conversions-sql.ts` | Money: 29 cases on a real Postgres, many at once |
+| `bun scripts/test-conversions-sql.ts` | Money: 30 cases on a real Postgres, many at once |
 | `bun scripts/conversions-e2e.ts` | The app, signed calls and a real browser on a strict page |
 
 The last two need a throwaway database; see the top of each file. Neither touches CoinPay or any live service.

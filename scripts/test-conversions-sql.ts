@@ -158,6 +158,8 @@ t("$19 refunded by $4 still qualifies; one more cent reverses it once", async ()
   assert.equal((await sql`select 1 from public.cv_ledger where transition = 'reversed'`).length, 1);
   await mature(a.id); await maintain();
   assert.equal(await bonus(a.owner), 0);
+  const b = await referred(1900); // the same refund id on another order is another refund
+  assert.equal(await send({ orderId: b.id, status: "refunded", refundId: "r1", refundMinor: 1900 }), "reward_reversed");
 });
 t("a refund that arrives before settlement is not forgotten, and nothing comes back", async () => {
   await reset();

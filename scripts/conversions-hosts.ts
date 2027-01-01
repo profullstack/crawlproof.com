@@ -77,7 +77,7 @@ function pinned(dir: string | undefined, repo: string | null): string {
 async function audit() {
   const known = new Set(hosts.flatMap((h) => (h.project_id ? [h.project_id] : [])));
   // Facts a probe cannot see (a sandbox run, a plugin load read from the database).
-  const evidence = opt("--evidence") ? (JSON.parse(readFileSync(opt("--evidence")!, "utf8")) as Record<string, Partial<CoverageRow>>) : {};
+  const evidence = JSON.parse(readFileSync(opt("--evidence") ?? "ops/conversions/evidence.json", "utf8")) as Record<string, Partial<CoverageRow>>;
   const seen = new Map<string, Seen>(), todo = [...hosts];
   await Promise.all(Array.from({ length: 8 }, async () => { for (let h = todo.shift(); h; h = todo.shift()) seen.set(h.host, await look(h.host, known)); }));
   const now = new Date().toISOString();

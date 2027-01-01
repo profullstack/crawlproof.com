@@ -1,0 +1,13 @@
+{
+  "pwamart.com": {
+    "template": "apps/web/public/console/console.js", "checkout_adapter": "pwamart",
+    "settlement_verified": "sandbox 2027-01-01", "fulfillment_verified": "sandbox 2027-01-01", "disposition": "sandbox_verified",
+    "blocker": "needs its merchant key, baseline data, then an operator to start the pilot"
+  },
+  "r4ck.dev": {
+    "x402_sandbox_verified": "sandbox 2027-01-01", "disposition": "sandbox_verified",
+    "blocker": "needs its gateway key; cashback has no partner with written permission", "next_action": "set CONVERSIONS_GATEWAY_SECRET; ask hosting partners for permission"
+  },
+  "tavi.pit.world": { "template": "scripts/c0mpute-deploy.sh" },
+  "p0dcasters.com": { "checkout_adapter": "p0dcasters (sales off)", "next_action": "approve $19 for a featured week, then set PLACEMENT_SALES and its merchant key" }
+}

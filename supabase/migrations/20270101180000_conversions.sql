@@ -301,7 +301,9 @@ create table if not exists public.cv_refunds (
   order_id text not null,
   amount_cents integer not null check (amount_cents > 0),
   created_at timestamptz not null default now(),
-  primary key (merchant_id, refund_id)
+  -- Per order: a person types some of these, and the same id on two orders must not
+  -- make the second refund disappear.
+  primary key (merchant_id, order_id, refund_id)
 );
 
 -- A buyer's first eligible purchase, once per program across every merchant.

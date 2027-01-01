@@ -73,7 +73,7 @@ const call = (path: string, o: RequestInit & { headers?: Record<string, string> 
 const tests: [string, () => Promise<void>][] = [];
 const t = (n: string, f: () => Promise<void>) => tests.push([n, f]);
 const projects: Record<string, string> = {};
-let owner: Awaited<ReturnType<typeof user>>, referrer: typeof owner, admin: typeof owner;
+let owner!: Awaited<ReturnType<typeof user>>, referrer!: typeof owner, admin!: typeof owner;
 const client = (id = "pwamart", key = merchantKey("pwamart", 1)) => createMerchantClient({ merchantId: id, secret: key, baseUrl: APP, timeoutMs: 60_000 });
 const settled = (orderId: string, referralId: string | undefined, x: object = {}) => ({
   eventId: `${orderId}:settled`, source: "coinpay_sandbox", orderId, status: "settled" as const, product: "featured_week", currency: "USD", eligibleNetMinor: 1900, referralId, priorOrders: 0, occurredAt: new Date().toISOString(), ...x,
@@ -82,6 +82,8 @@ const { customerKey } = await import("../packages/conversions/src/server");
 const fresh = () => new Promise((f) => setTimeout(f, 31_000)); // the config snapshot lives 30 seconds
 
 async function seed() {
+  // Repeatable: a second run on the same database starts from nothing.
+  for (const x of ["order_events", "refunds", "rewards", "orders", "buyers", "debts", "referrals", "links", "events", "decisions", "daily"]) await sql.unsafe(`delete from public.cv_${x}`);
   await sql.unsafe("delete from public.cv_controls; delete from public.cv_experiments; delete from public.cv_offers; delete from public.cv_hosts; delete from public.cv_machine_sales; delete from public.cv_gateways cascade");
   owner = await user("owner"); referrer = await user("referrer"); admin = await user("admin", true);
   for (const [k, host] of Object.entries({ pwamart: "pwamart.com", tavi: "tavi.pit.world", off: "off.test", customer: "customer.test", watch: "watch.test", control: "control.test" })) {
