@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 type Conv = {
   id: string;
   code: string;
+  operator_token: string;
   status: "ai" | "waiting" | "human" | "closed";
   page_url: string | null;
   visitor_name: string | null;
@@ -34,7 +35,7 @@ export default async function ChatInbox({ params }: { params: Promise<{ id: stri
   const sb = db();
   const { data: convs } = await sb
     .from("chat_conversations")
-    .select("id, code, status, page_url, visitor_name, visitor_contact, created_at, last_message_at")
+    .select("id, code, operator_token, status, page_url, visitor_name, visitor_contact, created_at, last_message_at")
     .eq("project_id", id)
     .order("last_message_at", { ascending: false })
     .limit(50);
@@ -81,6 +82,14 @@ export default async function ChatInbox({ params }: { params: Promise<{ id: stri
               </li>
             ))}
           </ol>
+          {!access.isViewer && (
+            <p className="mt-3 text-sm">
+              <a className="underline" href={`/chat/${c.operator_token}`} target="_blank" rel="noreferrer">
+                Open chat link
+              </a>{" "}
+              <span className="text-xs text-[var(--color-muted)]">Private: anyone with this link can read and answer this chat.</span>
+            </p>
+          )}
           {!access.isViewer && c.status !== "closed" && <ReplyForm projectId={id} conversationId={c.id} />}
         </details>
       ))}

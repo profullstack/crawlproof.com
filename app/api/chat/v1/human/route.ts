@@ -1,7 +1,7 @@
 // "Text a human": hands the conversation to the project's human over SMS.
 // POST { site, conversation, token, name?, contact?, message? }  ->  { status, messages }
 
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { allow, clientIpHash, fail, json, preflight, readJson, s } from "@/lib/chat/http";
 import { requestHuman, requireLiveProject } from "@/lib/chat/service";
 import { ChatError, listMessages, openConversation } from "@/lib/chat/store";
@@ -20,11 +20,12 @@ export async function POST(request: NextRequest) {
     }
     const p = await requireLiveProject(s(body.site));
     const c = await openConversation(p.id, s(body.conversation), s(body.token));
-    const { status } = await requestHuman(p, c, {
+    const { status, notify } = await requestHuman(p, c, {
       name: s(body.name),
       contact: s(body.contact),
       message: s(body.message),
     });
+    if (notify) after(notify);
     return json({ conversation: c.id, status, messages: await listMessages(c.id, Number(body.after) || 0) });
   } catch (e) {
     return fail(e);
