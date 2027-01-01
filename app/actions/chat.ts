@@ -67,9 +67,8 @@ export async function saveChatSettings(input: ChatSettingsInput): Promise<Result
 export async function replyToChat(input: { projectId: string; conversationId: string; body: string }): Promise<Result> {
   const access = await requireProjectAccess(input.projectId);
   if (!access.ok) return { ok: false, error: access.error };
-  const body = input.body.trim();
-  if (!body) return { ok: false, error: "Type a reply." };
-  const { db, addMessage, setStatus } = await import("@/lib/chat/store");
+  const { ChatError, db } = await import("@/lib/chat/store");
+  const { humanReply } = await import("@/lib/chat/service");
   const { data: c } = await db()
     .from("chat_conversations")
     .select("id, status")
@@ -77,9 +76,12 @@ export async function replyToChat(input: { projectId: string; conversationId: st
     .eq("project_id", input.projectId)
     .maybeSingle();
   if (!c) return { ok: false, error: "Conversation not found." };
-  if (c.status === "closed") return { ok: false, error: "That conversation is closed." };
-  if (c.status !== "human") await setStatus(c.id, { status: "human" });
-  await addMessage(c.id, "human", body, "dashboard");
+  try {
+    await humanReply(c, input.body, "dashboard");
+  } catch (e) {
+    if (e instanceof ChatError) return { ok: false, error: e.message };
+    throw e;
+  }
   revalidatePath(`/dashboard/projects/${input.projectId}/chat`);
   return { ok: true };
 }
