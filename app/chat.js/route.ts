@@ -161,7 +161,7 @@ const snippet = `(function(){
       function apply(j) {
         if (j.status) { status = j.status; st.status = status; save(st); }
         (j.messages || []).forEach(add);
-        if (status !== 'ai') humanBtn.style.display = 'none';
+        humanBtn.style.display = status === 'ai' ? '' : 'none';
         showTyping(pending);
         schedule();
       }

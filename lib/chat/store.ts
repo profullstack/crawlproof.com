@@ -19,6 +19,7 @@ export type Conversation = {
   project_id: string;
   token_hash: string;
   code: string;
+  operator_token: string;
   status: ChatStatus;
   page_url: string | null;
   human_phone: string | null;
@@ -114,6 +115,16 @@ export async function openConversation(
   const c = data as Conversation | null;
   if (!c || c.token_hash !== sha256(token)) throw new ChatError(404, "conversation not found");
   return c;
+}
+
+const OPERATOR_TOKEN = /^[0-9a-f]{32}$/;
+
+/** The conversation an operator link opens. The link is the whole credential. */
+export async function openOperatorConversation(token: string, sb: SB = db()): Promise<Conversation> {
+  if (!OPERATOR_TOKEN.test(token)) throw new ChatError(404, "conversation not found");
+  const { data } = await sb.from("chat_conversations").select("*").eq("operator_token", token).maybeSingle();
+  if (!data) throw new ChatError(404, "conversation not found");
+  return data as Conversation;
 }
 
 export async function addMessage(
