@@ -81,7 +81,12 @@ describe("/stats.js", () => {
     // The Audience Hub identity/consent pipeline was removed; the tracker
     // must not ship any PII-collecting API surface.
     expect(script).not.toContain("identify");
-    expect(script).not.toContain("consent");
+    // The one consent word allowed is the Conversions gate: a site can hold that
+    // plugin back until its visitor agrees. It is read in the page and never sent.
+    const beacon = script.slice(script.indexOf("var payload = {"), script.indexOf("fetch(endpoint"));
+    expect(beacon).not.toMatch(/consent|granted/i);
+    const ungated = script.replace(/\/\/.*$/gm, "").replaceAll("d.conversionsConsent !== 'required'", "").replaceAll("consent: function(){ return granted; }", "").replaceAll("method === 'consent'", "").replaceAll("cv.setConsent", "");
+    expect(ungated).not.toMatch(/consent/i);
     expect(script).not.toContain("marketingConsent");
     expect(script).not.toContain("sendAudience");
   });

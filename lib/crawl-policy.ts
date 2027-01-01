@@ -35,5 +35,9 @@ export const isTrackerAssetPath = (path: string) =>
   path === "/careers.js" ||
   path === "/chat.js" ||
   path.startsWith("/api/chat/") ||
+  path.startsWith("/stats/conversions/") ||
+  // A shared referral link is only a redirect: a chat app unfurling it must not meet a paywall.
+  path.startsWith("/go/") ||
+  path.startsWith("/api/tracker/v1/conversions/") ||
   path.startsWith("/npm/@profullstack/webmcp@") ||
   path === "/api/tracker/v1/webmcp";

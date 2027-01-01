@@ -1,0 +1,21 @@
+[
+  {
+    "id": "pwamart-feature-week", "kind": "upgrade", "status": "active", "slot": "listing-success", "rank": 10,
+    "title": "Your app is live. Feature it for 7 days for $19.",
+    "body": "A week on the home page's Featured row and at the top of the store, a place in the next newsletter, and an ad on the CrawlProof network.",
+    "cta": "Feature my app", "terms": "$19 once, through CoinPay. It does not renew. Your free listing stays as it is.",
+    "action_url": "https://pwamart.com/console/apps/{entity}?feature=1", "price_cents": 1900,
+    "price_source": "profullstack/pwamart.com apps/web/src/newsletter.js FEATURED.priceCents, read 2027-01-01",
+    "hosts": ["pwamart.com"], "routes": ["listing-live"], "program_id": null,
+    "experiment": { "id": "pwamart-feature-week-1", "control_pct": 50 }
+  },
+  {
+    "id": "refer-for-ad-credit", "kind": "referral", "status": "active", "slot": "guide-end", "rank": 50,
+    "title": "Have a project to promote?",
+    "body": "Earn $5 in ad credit when someone new you send makes a first purchase of $15 or more.",
+    "cta": "Get my link", "terms": "Credit is for CrawlProof ads, pending at least 14 days, then lasts 90. No cash value. While the program budget lasts.",
+    "action_url": "https://crawlproof.com/dashboard/ads/referrals", "price_cents": null, "price_source": "cv_programs.ads-credit-pilot",
+    "hosts": ["tavi.pit.world"], "routes": ["guide-end"], "program_id": "ads-credit-pilot",
+    "experiment": { "id": "tavi-referral-1", "control_pct": 50 }
+  }
+]
