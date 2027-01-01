@@ -63,13 +63,16 @@ export function humanAvailable(p: ChatProject): boolean {
 export function publicChatConfig(p: ChatProject): PublicChatConfig {
   const c = (p.chat_config ?? {}) as Record<string, unknown>;
   const accent = str(c.accent, 32);
+  const human = humanAvailable(p);
   return {
     enabled: true,
     title: str(c.title, 60) || `Chat with ${siteName(p)}`,
-    greeting: str(c.greeting, 400) || "Hi! Ask me anything about this site. Want a person instead? Tap “Text a human”.",
+    greeting: str(c.greeting, 400) || (human
+      ? "Hi! Ask me anything about this site. Want a person instead? Tap “Text a human”."
+      : "Hi! Ask me anything about this site."),
     accent: /^#[0-9a-f]{3,8}$/i.test(accent) ? accent : null,
     position: c.position === "left" ? "left" : "right",
-    human: humanAvailable(p),
+    human,
     humanLabel: str(c.humanLabel, 40) || "Text a human",
   };
 }

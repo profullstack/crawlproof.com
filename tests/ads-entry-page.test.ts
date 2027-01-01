@@ -25,9 +25,9 @@ vi.mock("@/lib/tracker/geo", () => ({ clientIpFromHeaders: () => null, lookupGeo
 const isEntryPage = new Function(`${ENTRY_PAGE_SNIPPET}; return isEntryPage;`)() as (p: string, s: string) => boolean;
 
 describe("isEntryPage", () => {
-  it.each([["/", ""], ["", ""], ["/", "?utm_source=x&ref=y"], ["/pricing", ""], ["/Pricing/", "?plan=pro"]])(
+  it.each([["/", ""], ["", ""], ["/", "?utm_source=x&ref=y"], ["/pricing", ""], ["/Pricing/", "?plan=pro"], ["/premium", ""], ["/featured/", ""]])(
     "%s%s is home or pricing", (p, s) => expect(isEntryPage(p, s)).toBe(true));
-  it.each([["/blog/pricing", ""], ["/pricing-guide", ""], ["/a", ""], ["/", "?restaurant=12"]])(
+  it.each([["/blog/pricing", ""], ["/pricing-guide", ""], ["/a", ""], ["/premium/x", ""], ["/", "?restaurant=12"]])(
     "%s%s is a content page", (p, s) => expect(isEntryPage(p, s)).toBe(false));
 });
 

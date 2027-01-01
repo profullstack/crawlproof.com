@@ -70,21 +70,32 @@ const snippet = `(function(){
       // fill the dynamic bits with textContent / value / createElement. The
       // question text is already from our own fixed pool, but keeping it off
       // innerHTML means there is no HTML sink to reason about at all (CWE-79).
+      // Styles travel as data and are applied through the CSSOM: a strict
+      // Content-Security-Policy drops style attributes that arrive as markup,
+      // and the card then showed unstyled.
+      function paint() {
+        var all = wrap.querySelectorAll('[data-cp-css]');
+        for (var k = 0; k < all.length; k++) {
+          all[k].style.cssText = all[k].getAttribute('data-cp-css');
+          all[k].removeAttribute('data-cp-css');
+        }
+      }
       wrap.innerHTML =
-        '<button type="button" aria-label="Close" data-cp-close style="position:absolute;top:8px;right:10px;border:none;background:none;' +
+        '<button type="button" aria-label="Close" data-cp-close data-cp-css="position:absolute;top:8px;right:10px;border:none;background:none;' +
           'font-size:18px;line-height:1;color:#94a3b8;cursor:pointer">&times;</button>' +
-        '<div data-cp-title style="font-weight:700;font-size:15px;margin:0 20px 10px 0;color:#0f172a"></div>' +
+        '<div data-cp-title data-cp-css="font-weight:700;font-size:15px;margin:0 20px 10px 0;color:#0f172a"></div>' +
         '<form data-cp-form>' +
           '<div data-cp-opts></div>' +
-          '<input type="text" data-cp-other placeholder="Tell us more" maxlength="2000" style="display:none;width:100%;' +
+          '<input type="text" data-cp-other placeholder="Tell us more" maxlength="2000" data-cp-css="display:none;width:100%;' +
             'margin:2px 0 6px;padding:9px 11px;border:1px solid #e2e8f0;border-radius:9px;font:inherit;box-sizing:border-box">' +
           '<input type="text" name="company" tabindex="-1" autocomplete="off" aria-hidden="true" ' +
-            'style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">' +
-          '<div style="margin-top:8px"><button type="submit" style="background:#4f46e5;color:#fff;border:none;border-radius:9px;' +
+            'data-cp-css="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">' +
+          '<div data-cp-css="margin-top:8px"><button type="submit" data-cp-css="background:#4f46e5;color:#fff;border:none;border-radius:9px;' +
             'padding:9px 16px;font:inherit;font-weight:600;cursor:pointer">Send</button>' +
-          '<span data-cp-msg style="margin-left:10px;color:#64748b;font-size:13px"></span></div>' +
+          '<span data-cp-msg data-cp-css="margin-left:10px;color:#64748b;font-size:13px"></span></div>' +
         '</form>' +
-        '<div style="margin-top:8px;font-size:11px;color:#94a3b8">Powered by CrawlProof</div>';
+        '<div data-cp-css="margin-top:8px;font-size:11px;color:#94a3b8">Powered by CrawlProof</div>';
+      paint();
 
       wrap.querySelector('[data-cp-title]').textContent = q.prompt;
 
@@ -142,7 +153,8 @@ const snippet = `(function(){
         }).then(function(r){ return r.json().catch(function(){ return {}; }); }).then(function(res){
           if (res && res.ok) {
             st.a = Date.now(); save(st);
-            wrap.innerHTML = '<div style="padding:6px 2px;font-weight:600;color:#0f172a">Thanks — that really helps.</div>';
+            wrap.innerHTML = '<div data-cp-css="padding:6px 2px;font-weight:600;color:#0f172a">Thanks — that really helps.</div>';
+            paint();
             setTimeout(function(){ close(false); }, 2200);
           } else {
             msg.textContent = (res && res.error) || 'Could not send';

@@ -146,7 +146,7 @@ const snippet = `(function(){
       }
     })();
 
-    // AI chat plugin. Opt-in per project (Stats -> AI chat). The config answer
+    // AI chat plugin. On by default per project (Stats -> AI chat). The config answer
     // is browser-cached (an hour when off, five minutes when on), so a site
     // without chat pays one cached request. Loads after the page is idle and
     // never twice (the footer may print a direct chat.js tag too).
