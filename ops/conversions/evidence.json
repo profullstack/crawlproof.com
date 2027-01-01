@@ -1,13 +1,107 @@
 {
   "pwamart.com": {
-    "template": "apps/web/public/console/console.js", "checkout_adapter": "pwamart",
-    "settlement_verified": "sandbox 2027-01-01", "fulfillment_verified": "sandbox 2027-01-01", "disposition": "sandbox_verified",
-    "blocker": "needs its merchant key, baseline data, then an operator to start the pilot"
+    "template": "apps/web/public/console/console.js",
+    "checkout_adapter": "pwamart",
+    "settlement_verified": "sandbox 2027-01-01",
+    "fulfillment_verified": "sandbox 2027-01-01",
+    "disposition": "sandbox_verified",
+    "blocker": "needs baseline data, then an operator to start the pilot",
+    "plugin_observed": "yes 2027-01-01"
   },
   "r4ck.dev": {
-    "x402_sandbox_verified": "sandbox 2027-01-01", "disposition": "sandbox_verified",
-    "blocker": "needs its gateway key; cashback has no partner with written permission", "next_action": "set CONVERSIONS_GATEWAY_SECRET; ask hosting partners for permission"
+    "x402_sandbox_verified": "sandbox 2027-01-01",
+    "disposition": "sandbox_verified",
+    "blocker": "cashback has no partner with written permission",
+    "next_action": "ask hosting partners for permission",
+    "enforcement_layer": "app middleware",
+    "plugin_observed": "yes 2027-01-01"
   },
-  "tavi.pit.world": { "template": "scripts/c0mpute-deploy.sh" },
-  "p0dcasters.com": { "checkout_adapter": "p0dcasters (sales off)", "next_action": "approve $19 for a featured week, then set PLACEMENT_SALES and its merchant key" }
+  "tavi.pit.world": {
+    "template": "scripts/c0mpute-deploy.sh",
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "p0dcasters.com": {
+    "checkout_adapter": "p0dcasters (sales off)",
+    "next_action": "approve $19 for a featured week, then set PLACEMENT_SALES and its merchant key",
+    "template": "show page",
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "auto.hacker.pit.world": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "coinpayportal.com": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "c0mpute.com": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "alt.binaries.pit.world": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "nixamp.com": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "outreachgraph.com": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "nichedb.dev": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "pairux.com": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "tipoffwatch.com": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "property.pit.world": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "submitfleet.pwa.pit.world": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "scrambled.merge.pit.world": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "smshub.dev": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "rssamp.com": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "tronbrowser.dev": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "travel.bl0ggers.com": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "social.w3bs.org": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "wx93.me": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "ugig.net": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "watchnews.now": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "built.indie.pit.world": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "w3bs.org": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "genrewatch.com": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "typeheard.pwa.pit.world": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "bittorrented.com": {
+    "plugin_observed": "yes 2027-01-01"
+  },
+  "tsbb.pwa.pit.world": {
+    "plugin_observed": "yes 2027-01-01"
+  }
 }

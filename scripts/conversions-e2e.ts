@@ -201,6 +201,10 @@ t("a batch is refused for bad money or time, and counted once when replayed by h
   assert.deepEqual(big, [200, "ok"]);
   assert.equal((await one(sql`select atomic_amount::text a, usd_cents u from public.cv_machine_sales where ref = 'nano1'`)).a, "1234567890123456789012345678901");
   assert.equal((await one(sql`select usd_cents u from public.cv_machine_sales where ref = 'nano1'`)).u, null);
+  // A browser string at a paywall is not called a person; somebody at the hosted checkout is.
+  await send([{ type: "count", at, metric: "failed", actor: "person", n: 3 }, { ...base, ref: "human1", source: "checkout", actor: "person", usdCents: 100 }]);
+  assert.deepEqual((await sql`select actor_class a from public.cv_machine_daily where metric = 'failed'`).map((x: any) => x.a), ["ambiguous"]);
+  assert.equal((await one(sql`select actor_class a from public.cv_machine_sales where ref = 'human1'`)).a, "person");
 });
 
 // ── cashback ────────────────────────────────────────────────────────────────

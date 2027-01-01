@@ -49,6 +49,9 @@ export async function POST(req: NextRequest) {
   // Off means "do not count me". The gateway is told it was received and moves on.
   if (g.project_id && (await projectFlags(g.project_id as string))?.conversions_enabled === false)
     return NextResponse.json({ ok: true, result: "reporting_off" }, { headers: NO_STORE });
-  const { data, error: e } = await db.rpc("cv_machine_ingest", { p_gateway: id, p_batch: p.data.batchId, p_events: p.data.events });
+  // A browser string at a paywall is not proof of a person: most of these are crawlers
+  // wearing one. Only the hosted checkout has somebody typing. The rest is "ambiguous".
+  const events = p.data.events.map((ev) => ("actor" in ev && ev.actor === "person" && !(ev.type === "sale" && ev.source === "checkout") ? { ...ev, actor: "ambiguous" as const } : ev));
+  const { data, error: e } = await db.rpc("cv_machine_ingest", { p_gateway: id, p_batch: p.data.batchId, p_events: events });
   return e ? fail(503, "not stored, send it again") : NextResponse.json({ ok: true, ...(data as object) }, { headers: NO_STORE });
 }
