@@ -1,8 +1,9 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { GET as chatScript } from "@/app/chat.js/route";
+import { GET as operatorPage } from "@/app/chat/[token]/route";
 import { GET as statsScript } from "@/app/stats.js/route";
 import { cleanReply, systemPrompt, toMessages } from "@/lib/chat/ai";
-import { handoffText, normalizePhone, relayText, sendToHuman } from "@/lib/chat/sms";
+import { ALERT_MAX, handoffText, normalizePhone, relayText, sendToHuman } from "@/lib/chat/sms";
 import { isTrackerAssetPath } from "@/lib/crawl-policy";
 import { newCode } from "@/lib/chat/store";
 
@@ -61,26 +62,59 @@ describe("normalizePhone", () => {
   });
 });
 
+const LINK = `https://crawlproof.com/chat/${"a".repeat(32)}`;
+const handoff = (bodies: string[], extra = {}) =>
+  handoffText({
+    code: "K7Q2",
+    site: "example.com",
+    link: LINK,
+    pageUrl: "https://example.com/pricing",
+    visitorName: "Sam",
+    visitorContact: "sam@example.com",
+    recent: bodies.map((body) => ({ role: "visitor", body })),
+    ...extra,
+  });
+
 describe("hand-off text", () => {
-  it("names the code, the site and the last turns", () => {
-    const t = handoffText({
-      code: "K7Q2",
-      site: "example.com",
-      pageUrl: "https://example.com/pricing",
-      visitorName: "Sam",
-      visitorContact: "sam@example.com",
+  it("carries the visitor's whole words and the reply link, not the AI's", () => {
+    const long = `I paid for order 469 ${"and it has not arrived ".repeat(12)}END`;
+    const t = handoff([], {
       recent: [
-        { role: "visitor", body: "do you  have\nannual plans?" },
-        { role: "ai", body: "Yes." },
+        { role: "visitor", body: long },
+        { role: "ai", body: "A bot answer" },
+        { role: "visitor", body: long },
         { role: "system", body: "ignored" },
       ],
     });
-    expect(t).toContain("Chat #K7Q2 on example.com from Sam, sam@example.com");
-    expect(t).toContain("V: do you have annual plans?");
-    expect(t).toContain("AI: Yes.");
-    expect(t).not.toContain("ignored");
-    expect(t).toContain("start with #K7Q2");
-    expect(relayText("K7Q2", "hello\n there")).toBe("#K7Q2: hello there");
+    for (const text of [t.alert, t.sms]) {
+      expect(text).toContain("Chat #K7Q2 on example.com from Sam, sam@example.com");
+      expect(text.split(long).length).toBe(2); // whole, and a repeat is sent once
+      expect(text).toContain(`Reply here: ${LINK}`);
+      expect(text).not.toContain("A bot answer");
+      expect(text).not.toContain("ignored");
+    }
+    // Alerts come from a SIM nobody reads, so only the chat line offers a text reply.
+    expect(t.alert).not.toContain("answer this text");
+    expect(t.sms).toContain("answer this text");
+  });
+  it("fits smshub's limit without ever losing the link, and says when it cut", () => {
+    const t = handoff(["x".repeat(2000)], { pageUrl: `https://example.com/${"p".repeat(900)}` });
+    expect(t.alert.length).toBeLessThanOrEqual(ALERT_MAX);
+    expect(t.sms.length).toBeLessThanOrEqual(1500);
+    expect(t.alert).toContain("(rest at the link)");
+    expect(t.alert).toContain(LINK);
+    const worst = handoff(["x".repeat(2000)], { visitorName: "n".repeat(80), visitorContact: "c".repeat(120) });
+    expect(worst.alert.length).toBeLessThanOrEqual(ALERT_MAX);
+    expect(worst.alert).toContain(LINK);
+  });
+  it("keeps the newest messages when not all of them fit", () => {
+    const t = handoff(["z".repeat(300), "b".repeat(300), "newest"]).alert;
+    expect(t).toContain("newest");
+    expect(t).not.toContain("zzz");
+  });
+  it("links follow-ups too", () => {
+    expect(relayText("K7Q2", "hello\n there", LINK).alert).toBe(`#K7Q2: hello there\nReply here: ${LINK}`);
+    expect(relayText("K7Q2", "y".repeat(2000), LINK).alert.length).toBeLessThanOrEqual(ALERT_MAX);
   });
   it("codes avoid look-alike characters", () => {
     for (let i = 0; i < 200; i++) expect(newCode()).toMatch(/^[2-9A-HJ-NP-Z]{4}$/);
@@ -88,21 +122,54 @@ describe("hand-off text", () => {
 });
 
 describe("sendToHuman", () => {
-  it("texts through smshub, then falls back to an alert call", async () => {
+  const text = { alert: "short", sms: "long" };
+  const run = async (answers: Record<string, () => Response>) => {
     process.env.SMSHUB_CHAT_API_KEY = "smshub_test";
     process.env.SMSHUB_CHAT_FROM = "+18885550000";
-    const calls: string[] = [];
-    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
-      calls.push(`${url} ${init.body}`);
-      if (url.endsWith("/messages/send")) return new Response("blocked", { status: 502 });
-      return new Response("{}", { status: 200 });
-    }) as unknown as typeof fetch;
-    const r = await sendToHuman("+14085550100", "hi", fetchImpl);
-    expect(r).toEqual({ ok: true, via: "call" });
-    expect(calls[0]).toContain('"from":"+18885550000"');
-    expect(calls[1]).toContain("/api/v1/alerts");
-    const ok = await sendToHuman("+14085550100", "hi", (async () => new Response("{}")) as unknown as typeof fetch);
-    expect(ok).toEqual({ ok: true, via: "sms" });
+    const calls: { url: string; body: string }[] = [];
+    const result = await sendToHuman("+14085550100", text, (async (url: string, init: RequestInit) => {
+      calls.push({ url, body: String(init.body) });
+      return answers[url.endsWith("/alerts") ? "alerts" : "send"]();
+    }) as unknown as typeof fetch);
+    return { result, calls };
+  };
+  const notOurs = () => new Response(JSON.stringify({ error: "to must be your alert phone (Settings > Alerts)" }), { status: 403 });
+
+  it("alerts our own phone and leaves Telnyx alone", async () => {
+    const { result, calls } = await run({ alerts: () => new Response("{}", { status: 201 }) });
+    expect(result).toEqual({ ok: true, via: "alert" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toContain('"message":"short"');
+  });
+  it("texts a customer's phone from the chat line", async () => {
+    const { result, calls } = await run({ alerts: notOurs, send: () => new Response("{}") });
+    expect(result).toEqual({ ok: true, via: "sms" });
+    expect(calls[1].body).toContain('"from":"+18885550000"');
+    expect(calls[1].body).toContain('"message":"long"');
+  });
+  it("does not work around a failed alert or a STOP", async () => {
+    for (const res of [
+      () => new Response("sim down", { status: 502 }),
+      () => new Response('{"error":"This phone replied STOP"}', { status: 403 }),
+    ]) {
+      const { result, calls } = await run({ alerts: res });
+      expect(result.ok).toBe(false);
+      expect(calls).toHaveLength(1);
+    }
+  });
+});
+
+describe("operator page", () => {
+  it("parses, loads nothing from elsewhere and is kept out of search", async () => {
+    const res = await operatorPage();
+    const text = await res.text();
+    const script = text.match(/<script[^>]*>([\s\S]*)<\/script>/)![1];
+    expect(() => new Function(script)).not.toThrow();
+    expect(text).not.toMatch(/(src|href)="/);
+    expect(script).not.toContain("innerHTML");
+    expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect(res.headers.get("x-robots-tag")).toContain("noindex");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
   });
 });
 
