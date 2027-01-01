@@ -39,7 +39,8 @@ After editing the browser module run `node packages/conversions/build.mjs --asse
 ## Turning it on
 
 1. Apply both migrations, one file at a time, with psql. Additive; the column has a constant default, so no table is rewritten.
-2. Put `CONVERSIONS_SECRET` (32+ random characters) in the vault. Without it the signed endpoints answer 503 and nothing else changes.
+   Then check that the clock started: `select * from cron.job_run_details where jobid in (select jobid from cron.job where jobname like 'crawlproof-conv%')` should have a row within five minutes. If it does not, pg_cron still holds its old job list: re-save each job with `select cron.alter_job(<id>, schedule := '<same schedule>')`. Production needed this on 2027-01-01.
+2. Put `CONVERSIONS_SECRET` (32+ random characters) where the server reads its secrets. The team vault refuses CrawlProof's push because it holds a GitHub App key, so in production this one lives in `app.env` on the server. Without it the signed endpoints answer 503 and nothing else changes.
 3. `bun scripts/conversions-hosts.ts sql | psql ...` loads hosts and offers. Enrolled hosts start in `observe`: eligible sessions are counted and nothing is shown.
 4. Give each merchant or gateway its key: `bun scripts/conversions-keys.ts merchant pwamart`. For a gateway, add its row first:
    `insert into cv_gateways (id, project_id, host, runtime) values ('r4ck.dev', '<project id>', 'r4ck.dev', 'node');`
