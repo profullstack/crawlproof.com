@@ -32,6 +32,9 @@ export interface GhRepo {
   language: string | null;
   pushed_at: string | null;
   html_url: string;
+  homepage?: string | null;
+  archived?: boolean;
+  fork?: boolean;
   permissions?: { admin?: boolean; push?: boolean; pull?: boolean };
 }
 
