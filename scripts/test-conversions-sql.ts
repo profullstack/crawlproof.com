@@ -1,8 +1,8 @@
 // Money tests for supabase/migrations/20270101180000_conversions.sql, run against a
 // DISPOSABLE Postgres (it writes and deletes rows):
 //
-//   docker run -d --name cvdb -e POSTGRES_PASSWORD=x -p 127.0.0.1:55432:5432 postgres:17-alpine
-//   CONVERSIONS_TEST_DB=postgres://postgres:x@127.0.0.1:55432/postgres bun scripts/test-conversions-sql.ts --setup
+//   docker run -d --name cvdb -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:17-alpine
+//   CONVERSIONS_TEST_DB=postgres://postgres@127.0.0.1:55432/postgres bun scripts/test-conversions-sql.ts --setup
 //
 // --setup creates the stub tables and applies the migration. Without it the
 // database must already have the migration, e.g. a schema-only copy of production,
