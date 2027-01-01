@@ -3,6 +3,8 @@ import { x402Proxy } from "@profullstack/x402-gateway/next";
 import { crawlerFamily, isAdClickPath, isPaidCrawler, PAID_CRAWLERS } from "./crawl-policy";
 import { aboutHtml, CRAWL_DOCS_PATH, explainOffer } from "./crawl-offer";
 import { authenticateMember } from "./crawl-member";
+import { createMachineReporter } from "@/packages/conversions/src/x402";
+import { conversionsSecret, gatewayKey } from "./conversions/keys";
 import { limitCrawlRequest, recordCrawlerOutcome, CRAWLER_IP_PER_MINUTE, CRAWLER_FAMILY_PER_HOUR } from "./crawl-limits";
 
 /**
@@ -47,13 +49,30 @@ function recordSale(sale: Sale): void | Promise<void> {
   }).then(() => undefined);
 }
 
+/**
+ * Our own row in Machine sales (docs/conversions.md). Reporting only, held in memory:
+ * the money is already on record through recordSale and CoinPay, so a restart costs a
+ * few counts. Without CONVERSIONS_SECRET there is no reporter.
+ */
+const reporter = conversionsSecret()
+  ? createMachineReporter({ gatewayId: "crawlproof.com", secret: gatewayKey("crawlproof.com", 1), baseUrl: siteUrl, gatewayVersion: "node-0.24" })
+  : null;
+
 export const gateway = createGateway({
   siteUrl,
   siteName: "CrawlProof",
   coinpay: { apiKey: env("COINPAY_X402_KEY") },
   payTo: env("CRAWL_PAY_TO"),
   contact: "mailto:support@crawlproof.com",
-  onSale: recordSale,
+  onSale: async (sale) => {
+    await Promise.all([recordSale(sale), reporter?.onSale(sale)]);
+  },
+  onEvent: (event) => {
+    reporter?.onEvent(event);
+    // The answer to its first settlement was lost, so onSale never ran for this sale.
+    // The earn fund is idempotent on ref, so a true replay adds nothing.
+    if (event.type === "recovered" && event.sale) return recordSale(event.sale);
+  },
   training: PAID_CRAWLERS,
   isPaidAgent: isPaidCrawler,
   // A refused crawler must be able to read what it is being asked to buy.

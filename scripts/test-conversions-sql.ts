@@ -262,6 +262,22 @@ t("a typed code works for its own merchant only", async () => {
   assert.equal((await one(sql`select * from public.cv_referral_from_code(${code}, ${M2})`)).reason, "unknown_code");
   assert.equal((await one(sql`select * from public.cv_referral_from_code(${code}, ${M})`)).reason, "ok");
 });
+t("a shop that could not reach us before checkout still credits the referral, by the same rules", async () => {
+  await reset();
+  const owner = await user(), buyer = "b" + uid(), me = "b" + uid();
+  await sql`insert into public.cv_identities values (${owner}, ${me})`;
+  const visit1 = async () => (await exchange(await visit(await link(owner)))).referral_id as string;
+  const a = await visit1();
+  await send({ ...order("late", buyer, 1900, a), status: "created" });
+  assert.equal((await one(sql`select status from public.cv_referrals where id = ${a}::uuid`)).status, "reserved");
+  assert.equal(await send(order("late", buyer, 1900, a)), "reward_pending");
+  assert.equal(await send(order("only-settled", "b" + uid(), 1900, await visit1())), "reward_pending");
+  assert.equal(await send(order("self", me, 1900, await visit1())), "no_referral");
+  assert.equal(await send(order("old", "b" + uid(), 1900, await visit1(), { priorOrders: 2 })), "no_referral");
+  // Someone else's order cannot claim a referral that already has its buyer.
+  assert.equal(await send(order("thief", "b" + uid(), 1900, a)), "no_referral");
+  assert.equal((await sql`select 1 from public.cv_rewards`).length, 2);
+});
 t("unknown purchase history goes to a person, whose decision is audited", async () => {
   await reset();
   const admin = await user(true), owner = await user(), buyer = "b" + uid();

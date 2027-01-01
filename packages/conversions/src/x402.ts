@@ -85,9 +85,9 @@ export function actorClass(userAgent: string | null | undefined): ActorClass {
 export type GatewaySale = {
   ref?: string | null; userAgent?: string; priceCents?: number; totalCents?: number; days?: number; currency?: string; source?: string;
   network?: string | null; asset?: string | null; atomicAmount?: string | null; decimals?: number | null; checkoutSessionId?: string;
-  quoteId?: string | null; referralCode?: string | null; sku?: string; unit?: string; fulfillmentId?: string; [k: string]: unknown;
+  quoteId?: string | null; referralCode?: string | null; sku?: string; unit?: string; fulfillmentId?: string;
 };
-export type GatewayEvent = { type: string; userAgent?: string; network?: string | null; quoteId?: string | null; sku?: string; ref?: string | null; fulfillmentId?: string; [k: string]: unknown };
+export type GatewayEvent = { type: string; userAgent?: string; network?: string | null; quoteId?: string | null; sku?: string; ref?: string | null; fulfillmentId?: string; usdCents?: number; sale?: GatewaySale };
 
 export { createBuyer, memorySpendStore } from "./buyer";
 export type { Authority, SpendStore } from "./buyer";
@@ -128,9 +128,10 @@ export function createMachineReporter(o: {
   function onEvent(e: GatewayEvent): void {
     try {
       const actor = actorClass(e.userAgent);
-      if (e.type === "challenge") { count("eligible", actor, e.sku ?? o.sku); if (e.quoteId) void Promise.resolve(box.add(clean({ type: "challenge", at: now(), quoteId: e.quoteId, actor, sku: e.sku ?? o.sku ?? "crawl_pass" }))).catch(warn); }
+      // With a quote id CrawlProof counts the opportunity, once per quote.
+      if (e.type === "challenge") { if (!e.quoteId) count("eligible", actor, e.sku ?? o.sku); else void Promise.resolve(box.add(clean({ type: "challenge", at: now(), quoteId: e.quoteId, actor, sku: e.sku ?? o.sku ?? "crawl_pass" }))).catch(warn); }
       // Its first settlement answer was lost, so onSale never ran. CrawlProof keeps one per ref.
-      else if (e.type === "recovered" && e.sale) void onSale(e.sale as GatewaySale);
+      else if (e.type === "recovered" && e.sale) void onSale(e.sale);
       else if (e.type === "fulfilled" || e.type === "refund") void Promise.resolve(box.add(clean({ type: e.type, at: now(), ref: e.ref, fulfillmentId: e.fulfillmentId, usdCents: e.usdCents }))).catch(warn);
       else if (COUNTED[e.type]) { count(COUNTED[e.type], actor, e.sku ?? "", e.network ?? ""); if (e.type === "free_use" || e.type === "pass_use") count("eligible", actor, e.sku ?? o.sku); }
     } catch (x) { warn(x); }

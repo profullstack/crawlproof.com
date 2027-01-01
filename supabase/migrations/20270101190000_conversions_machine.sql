@@ -133,7 +133,11 @@ begin
       if found then perform public.cv_machine_count(p_gateway, v_day, e->>'actor', '', '', 'quote_settled', 1, 0); end if;
     elsif t = 'challenge' then
       insert into public.cv_machine_quotes (gateway_id, quote_id) values (p_gateway, e->>'quoteId') on conflict do nothing;
-      if found then perform public.cv_machine_count(p_gateway, v_day, e->>'actor', e->>'sku', '', 'quote', 1, 0); end if;
+      -- Asking again for the same quote is a retry, not another chance to sell.
+      if found then
+        perform public.cv_machine_count(p_gateway, v_day, e->>'actor', e->>'sku', '', 'quote', 1, 0);
+        perform public.cv_machine_count(p_gateway, v_day, e->>'actor', e->>'sku', '', 'eligible', 1, 0);
+      end if;
     elsif t in ('refund', 'fulfilled') then
       v_ref := e->>'ref';
       select * into m from public.cv_machine_sales where gateway_id = p_gateway and ref = v_ref for update;

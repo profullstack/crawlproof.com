@@ -47,7 +47,7 @@ const env: Record<string, string> = {
   CONVERSIONS_SECRET: "e2e-secret-".repeat(5), CRON_SECRET: "e2e-cron", NEXT_TELEMETRY_DISABLED: "1", REDIS_URL: "", WORKER_SHARED_SECRET: "e2e", COINPAY_API_KEY: "stub", COINPAY_MERCHANT_ID: "stub", COINPAY_WEBHOOK_SECRET: "stub", COINPAY_API_URL: "https://stub.invalid/api", SP_TOKEN_PEPPER: "e2e",
 };
 Object.assign(process.env, env);
-const app = spawn("node_modules/.bin/next", ["dev", "--port", String(PORT)], { env, stdio: ["ignore", "pipe", "pipe"] });
+const app = spawn("node_modules/.bin/next", ["dev", "--port", String(PORT)], { env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
 let log = "", exited = false;
 app.on("exit", () => { exited = true; });
 for (const s of [app.stdout, app.stderr]) s.on("data", (d) => { log = (log + d).slice(-20_000); });
@@ -271,7 +271,7 @@ t("dashboards render for the right people and nobody else", async () => {
 
 // ── a real browser on the merchant's page ───────────────────────────────────
 type Opt = { host?: string; project?: string; path?: string; tag?: string; tags?: number; csp?: string; slot?: boolean; init?: string; down?: RegExp; ctx?: BrowserContextOptions; body?: string };
-let browser: Awaited<ReturnType<typeof chromium.launch>>;
+let browser!: Awaited<ReturnType<typeof chromium.launch>>;
 async function visit(o: Opt = {}) {
   const host = o.host ?? "pwamart.com", ctx = await browser.newContext({ userAgent: UA, ...o.ctx });
   await ctx.addInitScript("Object.defineProperty(Navigator.prototype,'webdriver',{get:()=>false});" + (o.init ?? ""));
@@ -458,6 +458,14 @@ try {
   await call("/api/track", { method: "POST", body: "{}" }).catch(() => {});
   const noBrowser = process.argv.includes("--no-browser"), only = process.env.E2E_ONLY;
   if (!noBrowser) browser = await chromium.launch();
+  if (process.argv.includes("--keep")) {
+    // For running another repository's own tests against this CrawlProof: prints what they need and waits.
+    await tests[0][1]();
+    await sql`insert into public.cv_gateways (id, project_id, host, runtime, sandbox) values ('r4ck.dev', ${projects.watch}, 'r4ck.dev', 'node', true) on conflict do nothing`;
+    console.log("READY " + JSON.stringify({ app: APP, code, referrer: referrer.id, cookie: referrer.cookie, admin: admin.cookie, site: SITE, merchantSecret: merchantKey("pwamart", 1), gatewaySecret: gatewayKey("r4ck.dev", 1), project: projects.watch }));
+    await new Promise((f) => { process.on("SIGTERM", f); process.on("SIGINT", f); });
+    tests.length = 0;
+  }
   for (const [name, fn] of tests) {
     if ((noBrowser && name.startsWith("browser")) || (only && !name.includes(only))) continue;
     try { await fn(); console.log("ok   " + name); }

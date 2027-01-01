@@ -772,6 +772,13 @@ begin
   end if;
 
   select * into o from public.cv_orders where merchant_id = e.merchant_id and order_id = o.order_id;
+  -- The shop could not reach us to tie the referral to its buyer before checkout. This
+  -- event is just as signed and says the same things, so nobody loses a reward to a
+  -- timeout. A referral already tied to someone is left exactly as it is.
+  if s in ('created','settled') and o.settled_at is null and o.referral_id is not null and o.buyer_key is not null
+     and exists (select 1 from public.cv_referrals c where c.id = o.referral_id and c.status = 'visited') then
+    perform 1 from public.cv_bind(o.referral_id, e.merchant_id, o.buyer_key, o.prior_orders, o.internal);
+  end if;
   select m.project_id into v_project from public.cv_merchants m where m.id = e.merchant_id;
 
   if s = 'refunded' then
