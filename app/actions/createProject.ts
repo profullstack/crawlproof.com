@@ -1,12 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { serviceClient } from "@/lib/supabase/service";
 import { isAllowedTargetUrl } from "@/lib/rateLimit";
 import { setCurrentSite } from "@/lib/lx/currentSite";
 import { discoverLogoUrl } from "@/lib/discoverLogo";
 import { getOrCreateDefaultOrg } from "@/lib/orgs";
+import { autoInstallTracker } from "@/lib/tracker/autoInstall";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -63,6 +65,8 @@ export async function createProject(input: {
     }
     await setCurrentSite(retry.data.id);
     void backfillProjectLogo(retry.data.id, check.url);
+    const retryId = retry.data.id as string;
+    after(() => autoInstallTracker(user.id, [{ id: retryId, url: check.url }]));
     revalidatePath("/dashboard");
     return { ok: true, id: retry.data.id };
   }
@@ -77,6 +81,10 @@ export async function createProject(input: {
   // create-project response — the dashboard backfill will catch
   // anything this misses on the next render.
   void backfillProjectLogo(data.id, check.url);
+
+  // Stats are on by default; the tag goes in by pull request when one of the
+  // owner's connected repos is clearly this site.
+  after(() => autoInstallTracker(user.id, [{ id: data.id, url: check.url }]));
 
   revalidatePath("/dashboard");
   return { ok: true, id: data.id };

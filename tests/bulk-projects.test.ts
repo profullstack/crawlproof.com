@@ -10,6 +10,7 @@ const db = vi.hoisted(() => ({
   failRead: false,
 }));
 
+vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/orgs", () => ({ getOrCreateDefaultOrg: async () => ({ id: "org1" }) }));
 vi.mock("@/lib/supabase/server", () => ({

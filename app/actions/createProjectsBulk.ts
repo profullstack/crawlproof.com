@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { chunk, selectAll } from "@/lib/supabase/inChunks";
 import { isAllowedTargetUrl } from "@/lib/rateLimit";
 import { getOrCreateDefaultOrg } from "@/lib/orgs";
+import { autoInstallTracker } from "@/lib/tracker/autoInstall";
 import {
   BULK_MAX,
   BULK_MAX_CHARS,
@@ -109,6 +111,9 @@ export async function createProjectsBulk(input: {
     created.push(...data);
   }
 
-  if (created.length > 0) revalidatePath("/dashboard");
+  if (created.length > 0) {
+    revalidatePath("/dashboard");
+    after(() => autoInstallTracker(user.id, created));
+  }
   return { ok: true, created, existing, rejected };
 }

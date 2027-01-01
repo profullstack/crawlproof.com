@@ -33,6 +33,10 @@ export default async function NewProjectPage({
       <p className="mt-2 text-[var(--color-muted)]">
         Group audits under one project. You can also schedule weekly re-audits on Pro.
       </p>
+      <p className="mt-2 text-sm text-[var(--color-muted)]">
+        Stats are on from the start. If a GitHub repo you connected matches the domain, we open a
+        pull request that adds the tag; otherwise copy it from the project&apos;s Stats tab.
+      </p>
       <nav
         aria-label="How many sites"
         className="mt-6 inline-flex gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-1 text-sm"
