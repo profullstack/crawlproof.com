@@ -185,6 +185,9 @@ const snippet = `(function(){
       function greet() { if (!log.firstChild && cfg.greeting) add({ id: 0, role: 'ai', body: cfg.greeting }); unread = false; dot.className = 'dot'; }
       function toggle(on) {
         open = on == null ? !open : on;
+        // One prompt at a time, shared with the feedback card and the offer card.
+        if (open) window.__crawlproofPrompt = window.__crawlproofPrompt || 'chat';
+        else if (window.__crawlproofPrompt === 'chat') window.__crawlproofPrompt = null;
         panel.className = 'panel' + (open ? ' on' : '');
         if (open) { unread = false; dot.className = 'dot'; greet(); setTimeout(function(){ try { ta.focus(); } catch (_) {} }, 50); schedule(); }
       }

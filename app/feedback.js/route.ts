@@ -52,7 +52,11 @@ const snippet = `(function(){
       render(d.question);
     }).catch(function(){});
 
+    // One prompt at a time, shared with the offer card and the chat panel. A page
+    // that marked a slot for an offer is at a success moment: leave it alone.
     function render(q) {
+      if (window.__crawlproofPrompt || document.querySelector('[data-cp-slot]')) return;
+      window.__crawlproofPrompt = 'feedback';
       var wrap = document.createElement('div');
       wrap.id = 'cp-feedback';
       wrap.setAttribute('role', 'dialog');
@@ -109,6 +113,7 @@ const snippet = `(function(){
       function close(markDismiss) {
         if (markDismiss) { st.d = Date.now(); save(st); }
         if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        window.__crawlproofPrompt = null;
       }
       wrap.querySelector('[data-cp-close]').addEventListener('click', function(){ close(true); });
       form.addEventListener('change', function(e){
@@ -138,7 +143,7 @@ const snippet = `(function(){
           if (res && res.ok) {
             st.a = Date.now(); save(st);
             wrap.innerHTML = '<div style="padding:6px 2px;font-weight:600;color:#0f172a">Thanks — that really helps.</div>';
-            setTimeout(function(){ if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 2200);
+            setTimeout(function(){ close(false); }, 2200);
           } else {
             msg.textContent = (res && res.error) || 'Could not send';
           }

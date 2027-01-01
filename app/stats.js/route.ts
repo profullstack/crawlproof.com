@@ -6,6 +6,7 @@
 
 import { env } from "@/lib/env";
 import { VISITOR_SNIPPET } from "@/lib/tracker/visitorSnippet";
+import { EXCLUDED_PATH } from "@/packages/conversions/src/core";
 
 // The WebMCP plugin loads this. It is served from crawlproof.com itself
 // (app/npm/[...path], proxying jsDelivr @0) because every site that runs
@@ -177,6 +178,62 @@ const snippet = `(function(){
       } catch (_) {}
     })();
 
+    // Conversions plugin (Stats -> Conversions, on by default). Does nothing until
+    // the engaged signal below says a person is here, then asks once whether this
+    // host has a rule for this page; almost every site answers no and that answer
+    // is browser-cached for five minutes. Only a match loads the offer module.
+    // data-conversions="off" on the tag always wins. A site that asks for consent
+    // sets data-conversions-consent="required" and calls
+    // crawlproof('consent', true), or false to take it back.
+    var cv = null;
+    (function(){
+      var d = s.dataset, hot = false, asked = 0;
+      if (d.conversions === 'off' || d.conversions === 'false' || window.__crawlproofConversions) return;
+      var granted = d.conversionsConsent !== 'required' && !navigator.globalPrivacyControl;
+      cv = window.__crawlproofConversions = {
+        site: siteId, origin: ${JSON.stringify(env.siteUrl)}, route: null,
+        session: getSessionId, visitor: function(){ return visitorId; },
+        consent: function(){ return granted; }
+      };
+      function check() {
+        if (!hot || !granted || ${EXCLUDED_PATH.toString()}.test(location.pathname)) return;
+        var mine = ++asked;
+        fetch(cv.origin + '/api/tracker/v1/conversions/config?site=' + encodeURIComponent(siteId), { credentials: 'omit', mode: 'cors' })
+          .then(function(r){ return r.ok ? r.json() : null; })
+          .then(function(j){
+            if (!j || j.v !== 1 || !j.enabled || !j.routes || mine !== asked || !granted) return;
+            lsSet('crawlproof.active', getSessionId());
+            var path = location.pathname.replace(/\/+$/, '').split('/');
+            cv.route = null;
+            for (var i = 0; i < j.routes.length && !cv.route; i++) {
+              var p = j.routes[i].pattern.replace(/\/+$/, '').split('/'), hit = true;
+              for (var n = 0; n < p.length && hit; n++) {
+                if (p[n] === '**') { n = -1; break; }
+                hit = p[n] === '*' ? !!path[n] : p[n] === path[n];
+              }
+              if (hit && (n === -1 || p.length === path.length)) cv.route = j.routes[i].key;
+            }
+            if (!cv.route) return;
+            if (cv.open) return cv.open();
+            if (cv.loading) return;
+            cv.loading = true;
+            var cs = document.createElement('script');
+            cs.src = cv.origin + '/stats/conversions/' + j.asset;
+            cs.async = true;
+            (document.head || document.documentElement).appendChild(cs);
+          })
+          .catch(function(){});
+      }
+      cv.engaged = function(){ if (!hot) { hot = true; check(); } };
+      cv.nav = function(){ asked++; if (cv.close) cv.close(); cv.route = null; setTimeout(check, 600); };
+      cv.setConsent = function(v){ granted = v === true; if (granted) return check(); asked++; if (cv.close) cv.close();
+        try { localStorage.removeItem('crawlproof.offers'); localStorage.removeItem('crawlproof.active'); } catch (_) {} };
+      // Already active earlier in this session: a success page need not wait again.
+      window.addEventListener('load', function(){ setTimeout(function(){
+        if (!navigator.webdriver && lsGet('crawlproof.active') === getSessionId()) cv.engaged();
+      }, 800); });
+    })();
+
     function pageUrl() { return location.origin + location.pathname + location.search; }
 ${VISITOR_SNIPPET}
     // Session-only companion state. The visitor equivalents live in the shared
@@ -284,6 +341,7 @@ ${VISITOR_SNIPPET}
       try {
         if (method === 'track') return cpTrack(args[0], args[1]);
         if (method === 'actor') return setActor(args[0]);
+        if (method === 'consent') return cv && cv.setConsent(args[0]);
         return cpTrack(method, args[0]);
       } catch (_) {}
     }
@@ -310,6 +368,7 @@ ${VISITOR_SNIPPET}
         engSent = true; engWant = false;
         if (engTimer) { clearInterval(engTimer); engTimer = 0; }
         send('engaged');
+        if (cv) cv.engaged();
       } catch (_) {}
     }
     function engInput(e) { if (e && e.isTrusted) engaged(); }
@@ -399,6 +458,7 @@ ${VISITOR_SNIPPET}
       scrollMarks = {};
       engWatch();
       pageview();
+      if (cv) cv.nav();
     }
     var ps = history.pushState;
     history.pushState = function(){ var r = ps.apply(this, arguments); onNav(); return r; };

@@ -35,5 +35,7 @@ export const isTrackerAssetPath = (path: string) =>
   path === "/careers.js" ||
   path === "/chat.js" ||
   path.startsWith("/api/chat/") ||
+  path.startsWith("/stats/conversions/") ||
+  path.startsWith("/api/tracker/v1/conversions/") ||
   path.startsWith("/npm/@profullstack/webmcp@") ||
   path === "/api/tracker/v1/webmcp";

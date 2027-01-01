@@ -1,0 +1,20 @@
+{
+  "name": "@profullstack/conversions",
+  "version": "0.1.0",
+  "description": "Offers, referral attribution and rewards for the Profullstack fleet: typed event and config schemas, offer selection, stable experiment arms, a signed merchant client, ownership claim proofs, and the browser module CrawlProof Stats serves.",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://crawlproof.com/docs/conversions",
+  "repository": { "type": "git", "url": "git+https://github.com/profullstack/crawlproof.com.git", "directory": "packages/conversions" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./server": { "types": "./dist/server.d.ts", "default": "./dist/server.js" },
+    "./x402": { "types": "./dist/x402.d.ts", "default": "./dist/x402.js" }
+  },
+  "files": ["dist", "README.md"],
+  "engines": { "node": ">=20" },
+  "scripts": { "build": "node build.mjs", "prepublishOnly": "node build.mjs" },
+  "publishConfig": { "access": "public" }
+}
