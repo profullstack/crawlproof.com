@@ -5,6 +5,7 @@
 // Each container is filled with an isolated iframe. Best-effort — any failure
 // leaves the container empty and never breaks the host page.
 
+import { ENTRY_PAGE_SNIPPET } from "@/lib/ads/entryPage";
 import { env } from "@/lib/env";
 import { VISITOR_SNIPPET } from "@/lib/tracker/visitorSnippet";
 
@@ -20,6 +21,7 @@ const snippet = `(function(){
     var ORIGIN = ${JSON.stringify(env.siteUrl)};
     var SIZES = ${JSON.stringify(FORMATS)};
 ${VISITOR_SNIPPET}
+${ENTRY_PAGE_SNIPPET}
     // What the publisher asked for, or a width-appropriate guess when they said
     // nothing. An explicit format is passed through as-is: whether it actually
     // fits is decided server-side, which is the only place that knows the other
@@ -127,6 +129,8 @@ ${VISITOR_SNIPPET}
       // publisher reported every impression as an anonymous visitor.
       var v = getVisitorId();
       if (v) q += '&v=' + encodeURIComponent(v);
+      // Some publishers keep these pages free of ads; the slot decides.
+      if (isEntryPage(location.pathname, location.search)) q += '&entry=1';
       var theme = detectTheme(el);
       if (theme === 'light' || theme === 'dark') q += '&theme=' + theme;
       el.setAttribute('data-cp-filled', '1');

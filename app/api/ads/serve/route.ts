@@ -52,6 +52,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ ok: false }, { status: 200, headers });
     }
 
+    // Home or pricing page: no ad on a slot kept to inner pages.
+    if (url.searchParams.get("entry") === "1") {
+      const { data: slot } = await serviceClient()
+        .from("ad_slots")
+        .select("inner_pages_only")
+        .eq("id", slotId)
+        .maybeSingle();
+      if (slot?.inner_pages_only) return NextResponse.json({ ok: false }, { status: 200, headers });
+    }
+
     const ip = clientIpFromHeaders(request.headers);
     const geo = await lookupGeo(ip).catch(() => null);
     const device = parseDevice(request.headers.get("user-agent")).deviceType;
