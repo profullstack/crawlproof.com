@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { chunk, selectIn } from "@/lib/supabase/inChunks";
 import { rpcFailed, type Loaded } from "@/lib/loaded";
 import { ScoreBadge } from "@/components/score-badge";
 import { FontSparkline } from "@/components/font-sparkline";
@@ -27,6 +28,12 @@ import {
 } from "./org-controls";
 
 export const metadata = { title: "Dashboard" };
+
+// The traffic RPCs answer one row per project per day, and PostgREST cuts every
+// answer at 1,000 rows without saying so: 100 projects x 7 days stays under it.
+const TRAFFIC_CHUNK = 100;
+// Logo lookups started by one visit. Each is up to 8 requests to another site.
+const LOGOS_PER_VISIT = 12;
 
 type StatusFilter = "active" | "paused" | "archived";
 type DashboardProject = {
@@ -173,11 +180,13 @@ export default async function DashboardPage({
   // Lazy backfill: any project still missing a logo gets one scraped
   // in the background on this dashboard hit. Fire-and-forget — the
   // tile shows a letter avatar until the next render after the write
-  // lands, so a slow third-party fetch never delays the page.
-  for (const p of projects ?? []) {
-    if (!(p as { logo_url: string | null }).logo_url) {
-      void backfillProjectLogo(p.id, p.url);
-    }
+  // lands, so a slow third-party fetch never delays the page. A few per visit,
+  // from a random point in the list, so sites that have no logo at all do not
+  // keep the others waiting.
+  const noLogo = projects.filter((p) => !p.logo_url);
+  const from = Math.floor(Math.random() * noLogo.length);
+  for (const p of [...noLogo.slice(from), ...noLogo.slice(0, from)].slice(0, LOGOS_PER_VISIT)) {
+    void backfillProjectLogo(p.id, p.url);
   }
 
   return (
@@ -409,14 +418,14 @@ async function fetchLatestBlogPostByProject(
   const out = new Map<string, LatestPost>();
   if (projectIds.length === 0) return out;
 
-  const { data: sites } = await supabase
-    .from("lx_site")
-    .select("id, project_id, blog_root_url")
-    .in("project_id", projectIds);
+  const { data: sites } = await selectIn<{ id: string; project_id: string; blog_root_url: string }>(
+    projectIds,
+    (ids) => supabase.from("lx_site").select("id, project_id, blog_root_url").in("project_id", ids),
+  );
   if (!sites || sites.length === 0) return out;
 
   const siteToProject = new Map<string, { projectId: string; blogRoot: string }>();
-  for (const s of sites as { id: string; project_id: string; blog_root_url: string }[]) {
+  for (const s of sites) {
     siteToProject.set(s.id, { projectId: s.project_id, blogRoot: s.blog_root_url });
   }
 
@@ -469,15 +478,16 @@ async function fetchSevenDayTraffic(
   // cancelled by the 8s statement_timeout the zero-filled map below rendered
   // "0" on every card. That is indistinguishable from a portfolio with no
   // traffic, and was read as a dead tracker three times over.
-  const { data, error } = await supabase.rpc("dashboard_project_traffic", {
-    p_project_ids: projectIds,
-    p_since: days[0],
-  });
-  if (rpcFailed("tracker", "dashboard_project_traffic", error)) {
+  const answers = await Promise.all(
+    chunk(projectIds, TRAFFIC_CHUNK).map((ids) =>
+      supabase.rpc("dashboard_project_traffic", { p_project_ids: ids, p_since: days[0] }),
+    ),
+  );
+  if (answers.some(({ error }) => rpcFailed("tracker", "dashboard_project_traffic", error))) {
     return { data: out, failed: true };
   }
 
-  for (const row of (data ?? []) as Array<{
+  for (const row of answers.flatMap(({ data }) => data ?? []) as Array<{
     project_id: string;
     day: string;
     humans: number | string;
@@ -506,12 +516,19 @@ async function fetchSevenDayVisitors(
   projectIds: string[],
 ): Promise<Map<string, number[]> | null> {
   const days = lastSevenDays();
-  const byProject = await fetchVisitorDailySeries(supabase, projectIds, 7, "human");
-  if (!byProject) return null;
   const out = new Map<string, number[]>();
-  for (const projectId of projectIds) {
-    const byDay = byProject.get(projectId);
-    out.set(projectId, days.map((day) => byDay?.get(day) ?? 0));
+  const answers = await Promise.all(
+    chunk(projectIds, TRAFFIC_CHUNK).map(async (ids) => ({
+      ids,
+      byProject: await fetchVisitorDailySeries(supabase, ids, 7, "human"),
+    })),
+  );
+  for (const { ids, byProject } of answers) {
+    if (!byProject) return null;
+    for (const projectId of ids) {
+      const byDay = byProject.get(projectId);
+      out.set(projectId, days.map((day) => byDay?.get(day) ?? 0));
+    }
   }
   return out;
 }
@@ -555,10 +572,12 @@ async function fetchEnabledProjectIds(
   filters: Record<string, string> = {},
 ): Promise<Set<string>> {
   if (projectIds.length === 0) return new Set();
-  let q = supabase.from(table).select("project_id").in("project_id", projectIds);
-  for (const [k, v] of Object.entries(filters)) q = q.eq(k, v);
-  const { data } = await q;
-  return new Set((data ?? []).map((r: { project_id: string }) => r.project_id));
+  const { data } = await selectIn<{ project_id: string }>(projectIds, (ids) => {
+    let q = supabase.from(table).select("project_id").in("project_id", ids);
+    for (const [k, v] of Object.entries(filters)) q = q.eq(k, v);
+    return q;
+  });
+  return new Set((data ?? []).map((r) => r.project_id));
 }
 
 async function countByStatus(
